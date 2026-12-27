@@ -780,6 +780,11 @@ private fun WeeklyPlanReportDialog(
                             }
                         }
                     }
+                    Text(
+                        "1 — совсем не доволен · 5 — полностью доволен",
+                        color = Color(0xFFAAA7C0),
+                        style = MaterialTheme.typography.labelSmall
+                    )
                     Text("Оценка нагрузки", fontWeight = FontWeight.SemiBold)
                     val ratings = listOf(
                         "STRONG_SHORTAGE" to "Сильный недобор",
