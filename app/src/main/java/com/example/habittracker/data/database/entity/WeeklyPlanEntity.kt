@@ -16,5 +16,6 @@ data class WeeklyPlanEntity(
     val createdAt: String,
     val status: String = "DRAFT",
     val note: String? = null,
-    val loadRating: String? = null
+    val loadRating: String? = null,
+    val selfAssessment: Int? = null
 )
