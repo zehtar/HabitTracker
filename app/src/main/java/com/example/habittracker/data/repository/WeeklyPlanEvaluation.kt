@@ -10,9 +10,9 @@ data class WeeklyPlanThresholds(
     val complete: Int = 100
 ) {
     init {
-        require(partial in 1..299)
-        require(good in (partial + 1)..300)
-        require(complete in (good + 1)..300)
+        require(partial in 1..98)
+        require(good in (partial + 1)..99)
+        require(complete in (good + 1)..100)
     }
 
     fun label(percent: Int): String = when {
