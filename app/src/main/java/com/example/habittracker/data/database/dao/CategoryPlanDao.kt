@@ -24,4 +24,10 @@ interface CategoryPlanDao {
 
     @Query("SELECT * FROM category_plans WHERE weeklyPlanId = :weeklyPlanId ORDER BY id")
     fun observeForWeek(weeklyPlanId: Int): Flow<List<CategoryPlanEntity>>
+
+    @Query("SELECT * FROM category_plans")
+    suspend fun getAllOnce(): List<CategoryPlanEntity>
+
+    @Query("DELETE FROM category_plans")
+    suspend fun deleteAll()
 }
