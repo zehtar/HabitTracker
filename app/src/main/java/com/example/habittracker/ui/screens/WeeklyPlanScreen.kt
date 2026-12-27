@@ -57,6 +57,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.ui.platform.LocalContext
 import com.example.habittracker.data.repository.WeeklyPlanCategoryDetails
 import com.example.habittracker.data.repository.WeeklyPlanTargetInput
+import com.example.habittracker.data.repository.WeeklyPlanEvaluationPreferences
+import com.example.habittracker.data.repository.WeeklyPlanThresholds
+import com.example.habittracker.data.repository.calculateWeeklyPlanProgress
+import com.example.habittracker.data.repository.calculateCategoryProgress
 import com.example.habittracker.viewmodel.WeeklyPlanViewModel
 import com.example.habittracker.viewmodel.WeeklyPlanViewModelFactory
 import java.time.LocalDate
@@ -74,6 +78,7 @@ fun WeeklyPlanScreen(onOpenHistory: () -> Unit) {
     val context = LocalContext.current
     val viewModel: WeeklyPlanViewModel = viewModel(factory = WeeklyPlanViewModelFactory(context))
     val uiState by viewModel.uiState.collectAsState()
+    val evaluationThresholds = remember(context) { WeeklyPlanEvaluationPreferences.get(context) }
 
     LaunchedEffect(Unit) { viewModel.loadPlan() }
 
@@ -83,6 +88,7 @@ fun WeeklyPlanScreen(onOpenHistory: () -> Unit) {
             report = pendingReport,
             isApproving = uiState.isApproving,
             isTestReport = uiState.isTestReport,
+            thresholds = evaluationThresholds,
             onContinue = if (uiState.isTestReport) viewModel::finishTestReport else viewModel::dismissReport,
             onApprove = viewModel::approveReport
         )
@@ -656,19 +662,20 @@ private fun WeeklyPlanReportDialog(
     isApproving: Boolean,
     isTestReport: Boolean,
     onContinue: () -> Unit,
-    onApprove: (String?, String) -> Unit
+    onApprove: (String?, String, Int) -> Unit,
+    thresholds: WeeklyPlanThresholds
 ) {
     var note by remember(report.plan.id) { mutableStateOf(report.plan.note.orEmpty()) }
     var selectedRating by remember(report.plan.id) { mutableStateOf(report.plan.loadRating ?: "NORMAL") }
+    var selectedSelfAssessment by remember(report.plan.id) { mutableIntStateOf(report.plan.selfAssessment ?: 3) }
     val start = LocalDate.parse(report.plan.weekStartDate)
     val end = LocalDate.parse(report.plan.weekEndDate)
     val formatter = DateTimeFormatter.ofPattern("d MMM", Locale("ru"))
 
-    val targetCount = report.categories.sumOf { it.targets.size }
-    val completedCount = report.categories.sumOf { category ->
-        category.targets.count { (it.actualValue ?: 0) >= it.targetValue }
-    }
-    val overallPercent = if (targetCount == 0) 0 else (completedCount * 100.0 / targetCount).roundToInt()
+    val progress = calculateWeeklyPlanProgress(report.categories.flatMap { it.targets })
+    val targetCount = progress.targetCount
+    val completedCount = progress.completedTargets
+    val overallPercent = progress.averagePercent
 
     AlertDialog(
         onDismissRequest = { if (!isApproving) onContinue() },
@@ -703,7 +710,7 @@ private fun WeeklyPlanReportDialog(
                         Column {
                             Text("Общий прогресс", fontWeight = FontWeight.Bold, color = Color(0xFFECEBFA))
                             Text(
-                                if (targetCount == 0) "Цели пока не заданы" else "$completedCount из $targetCount целей выполнено",
+                                if (targetCount == 0) "Цели пока не заданы" else "$completedCount из $targetCount целей достигнуто · ${thresholds.label(overallPercent)}",
                                 color = Color(0xFFAAA7C0),
                                 style = MaterialTheme.typography.bodySmall
                             )
@@ -726,6 +733,13 @@ private fun WeeklyPlanReportDialog(
                         Text(category.category.categoryName, fontWeight = FontWeight.Bold, color = Color(0xFFECEBFA))
                         if (category.targets.isEmpty()) {
                             Text("Цели не были заданы", color = Color(0xFF9693AD))
+                        } else {
+                            val categoryPercent = calculateCategoryProgress(category.targets)
+                            Text(
+                                "Прогресс категории: $categoryPercent% · ${thresholds.label(categoryPercent)}",
+                                color = PlanIndigo,
+                                style = MaterialTheme.typography.labelMedium
+                            )
                         }
                         category.targets.forEach { target ->
                             val actual = target.actualValue ?: 0
@@ -752,6 +766,21 @@ private fun WeeklyPlanReportDialog(
 
                 if (!isTestReport) {
                     Text("Как прошла неделя?", fontWeight = FontWeight.SemiBold)
+                    Text("Самооценка результата", fontWeight = FontWeight.SemiBold)
+                    Text("Насколько вы довольны тем, что удалось выполнить?", color = Color(0xFFAAA7C0), style = MaterialTheme.typography.bodySmall)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        (1..5).forEach { value ->
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                androidx.compose.material3.RadioButton(
+                                    selected = selectedSelfAssessment == value,
+                                    onClick = { selectedSelfAssessment = value },
+                                    enabled = !isApproving
+                                )
+                                Text(value.toString(), color = if (selectedSelfAssessment == value) PlanIndigo else Color(0xFFAAA7C0))
+                            }
+                        }
+                    }
+                    Text("Оценка нагрузки", fontWeight = FontWeight.SemiBold)
                     val ratings = listOf(
                         "STRONG_SHORTAGE" to "Сильный недобор",
                         "SHORTAGE" to "Недобор",
@@ -791,7 +820,7 @@ private fun WeeklyPlanReportDialog(
             Button(
                 enabled = !isApproving,
                 shape = RoundedCornerShape(13.dp),
-                onClick = { if (isTestReport) onContinue() else onApprove(note, selectedRating) }
+                onClick = { if (isTestReport) onContinue() else onApprove(note, selectedRating, selectedSelfAssessment) }
             ) {
                 Text(
                     when {
