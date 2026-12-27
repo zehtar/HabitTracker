@@ -14,27 +14,29 @@ interface WeeklyPlanEntryDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertEntry(entry: WeeklyPlanEntryEntity)
 
-    @Query(
-        """
+    @Query("""
         SELECT * FROM weekly_plan_entries
         WHERE weeklyPlanId = :weeklyPlanId
         ORDER BY date, habitId
-        """
-    )
+    """)
     suspend fun getForPlan(weeklyPlanId: Int): List<WeeklyPlanEntryEntity>
 
-    @Query(
-        """
+    @Query("""
         SELECT * FROM weekly_plan_entries
         WHERE weeklyPlanId = :weeklyPlanId
           AND habitId = :habitId
           AND date = :date
         LIMIT 1
-        """
-    )
+    """)
     suspend fun getForHabitDate(
         weeklyPlanId: Int,
         habitId: Int,
         date: String
     ): WeeklyPlanEntryEntity?
+
+    @Query("SELECT * FROM weekly_plan_entries")
+    suspend fun getAllOnce(): List<WeeklyPlanEntryEntity>
+
+    @Query("DELETE FROM weekly_plan_entries")
+    suspend fun deleteAll()
 }
