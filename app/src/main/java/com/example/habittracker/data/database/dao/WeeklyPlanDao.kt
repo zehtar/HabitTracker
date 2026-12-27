@@ -14,6 +14,9 @@ interface WeeklyPlanDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(plan: WeeklyPlanEntity): Long
 
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertAll(plans: List<WeeklyPlanEntity>)
+
     @Update
     suspend fun update(plan: WeeklyPlanEntity)
 
@@ -39,4 +42,10 @@ interface WeeklyPlanDao {
 
     @Query("SELECT * FROM weekly_plans WHERE status = :status ORDER BY weekStartDate DESC")
     fun observeByStatus(status: String): Flow<List<WeeklyPlanEntity>>
+
+    @Query("SELECT * FROM weekly_plans")
+    suspend fun getAllOnce(): List<WeeklyPlanEntity>
+
+    @Query("DELETE FROM weekly_plans")
+    suspend fun deleteAll()
 }
