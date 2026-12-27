@@ -53,6 +53,13 @@ class WeeklyPlanRepository(
         "PERSONAL_DEVELOPMENT" to "Личное развитие"
     )
 
+    suspend fun getPlanForWeek(weekStart: LocalDate): WeeklyPlanEntity? {
+        require(weekStart.dayOfWeek == DayOfWeek.MONDAY) {
+            "Дата начала недели должна приходиться на понедельник"
+        }
+        return weeklyPlanDao.getByWeekStart(weekStart.toString())
+    }
+
     /**
      * Returns the existing plan for this Monday or creates a new draft.
      * Habits and category names are snapshotted when the draft is created.
@@ -147,6 +154,41 @@ class WeeklyPlanRepository(
 
     suspend fun getPlanDetails(weeklyPlanId: Int): WeeklyPlanDetails? {
         val plan = weeklyPlanDao.getById(weeklyPlanId) ?: return null
+
+        // A draft may have been created before habits received their categories.
+        // Repair only an empty draft for the current week; historical snapshots stay immutable.
+        if (
+            plan.status == DRAFT_STATUS &&
+            plan.weekStartDate == LocalDate.now().with(DayOfWeek.MONDAY).toString()
+        ) {
+            database.withTransaction {
+                if (categoryPlanDao.getForWeek(weeklyPlanId).isEmpty()) {
+                    val categorizedHabits = habitDao.getAllHabitsOnce()
+                        .filter { !it.category.isNullOrBlank() }
+                    categorizedHabits.groupBy { it.category!! }.forEach { (categoryKey, categoryHabits) ->
+                        val categoryId = categoryPlanDao.insert(
+                            CategoryPlanEntity(
+                                weeklyPlanId = weeklyPlanId,
+                                categoryKey = categoryKey,
+                                categoryName = categoryNames[categoryKey] ?: categoryKey
+                            )
+                        ).toInt()
+
+                        categoryPlanHabitDao.insertAll(
+                            categoryHabits.map { habit ->
+                                CategoryPlanHabitEntity(
+                                    categoryPlanId = categoryId,
+                                    habitId = habit.id,
+                                    habitName = habit.name,
+                                    habitType = habit.habitType.uppercase()
+                                )
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
         val categories = categoryPlanDao.getForWeek(weeklyPlanId).map { category ->
             WeeklyPlanCategoryDetails(
                 category = category,

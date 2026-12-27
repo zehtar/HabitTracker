@@ -145,7 +145,7 @@ fun WeeklyPlanScreen(onOpenHistory: () -> Unit) {
                             onCheck = viewModel::finishTestWeek,
                             onEditPlan = if (!isDraft) viewModel::reopenCurrentPlanForEditing else null,
                             onHistory = onOpenHistory,
-                            onPreviousReport = if (pendingReport != null) viewModel::showReportAgain else null,
+                            onPreviousReport = if (pendingReport != null && !uiState.isTestReport) viewModel::showReportAgain else null,
                             isBusy = uiState.isApproving
                         )
                     }
@@ -241,15 +241,45 @@ fun WeeklyPlanScreen(onOpenHistory: () -> Unit) {
                 }
             }
 
+            uiState.error != null -> {
+                Column(
+                    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(uiState.error.orEmpty(), color = MaterialTheme.colorScheme.error)
+                    Spacer(Modifier.height(12.dp))
+                    Button(onClick = { viewModel.loadPlan(force = true) }) { Text("Повторить") }
+                }
+            }
+
             else -> {
                 Column(
                     modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text(uiState.error ?: "Не удалось открыть план недели", color = MaterialTheme.colorScheme.error)
-                    Spacer(Modifier.height(12.dp))
-                    Button(onClick = { viewModel.loadPlan(force = true) }) { Text("Повторить") }
+                    Text(
+                        "План на эту неделю ещё не составлен",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFFECEBFA)
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Создайте план, чтобы задать недельные цели для своих категорий.",
+                        color = Color(0xFFAAA7C0)
+                    )
+                    Spacer(Modifier.height(18.dp))
+                    Button(
+                        onClick = viewModel::createPlan,
+                        enabled = !uiState.isSaving
+                    ) {
+                        Text(if (uiState.isSaving) "Создание…" else "Составить план")
+                    }
+                    TextButton(onClick = onOpenHistory) {
+                        Text("История планов")
+                    }
                 }
             }
         }

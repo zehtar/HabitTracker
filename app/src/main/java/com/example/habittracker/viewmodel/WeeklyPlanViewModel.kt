@@ -40,9 +40,8 @@ class WeeklyPlanViewModel(
 
             runCatching {
                 val monday = LocalDate.now().with(DayOfWeek.MONDAY)
-                val plan = repository.getOrCreateDraft(monday)
-                val details = repository.getPlanDetails(plan.id)
-                    ?: throw IllegalStateException("Не удалось загрузить план недели")
+                val plan = repository.getPlanForWeek(monday)
+                val details = plan?.let { repository.getPlanDetails(it.id) }
                 val pendingReport = repository.getPendingPreviousWeekReport()
                 Pair(details, pendingReport)
             }.onSuccess { (details, pendingReport) ->
@@ -59,6 +58,32 @@ class WeeklyPlanViewModel(
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
                     error = error.message ?: "Не удалось загрузить план"
+                )
+            }
+        }
+    }
+
+    fun createPlan() {
+        if (_uiState.value.isSaving || _uiState.value.details != null) return
+
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isSaving = true, error = null)
+
+            runCatching {
+                val monday = LocalDate.now().with(DayOfWeek.MONDAY)
+                val plan = repository.getOrCreateDraft(monday)
+                repository.getPlanDetails(plan.id)
+                    ?: throw IllegalStateException("Не удалось создать план недели")
+            }.onSuccess { details ->
+                _uiState.value = _uiState.value.copy(
+                    isSaving = false,
+                    details = details,
+                    error = null
+                )
+            }.onFailure { error ->
+                _uiState.value = _uiState.value.copy(
+                    isSaving = false,
+                    error = error.message ?: "Не удалось создать план"
                 )
             }
         }
@@ -179,8 +204,9 @@ class WeeklyPlanViewModel(
                     note = note,
                     loadRating = loadRating
                 )
-                val currentPlanId = _uiState.value.details?.plan?.id
-                currentPlanId?.let { repository.getPlanDetails(it) }
+                val currentMonday = LocalDate.now().with(DayOfWeek.MONDAY)
+                val currentPlan = repository.getOrCreateDraft(currentMonday)
+                repository.getPlanDetails(currentPlan.id)
             }.onSuccess { currentDetails ->
                 _uiState.value = _uiState.value.copy(
                     isApproving = false,
