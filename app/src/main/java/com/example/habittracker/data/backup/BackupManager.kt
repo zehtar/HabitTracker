@@ -5,6 +5,8 @@ import android.net.Uri
 import androidx.room.withTransaction
 import com.example.habittracker.data.database.DatabaseProvider
 import com.example.habittracker.data.database.entity.*
+import com.example.habittracker.data.repository.WeeklyPlanEvaluationPreferences
+import com.example.habittracker.data.repository.WeeklyPlanThresholds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -63,6 +65,12 @@ object BackupManager {
             put("categoryTargets", backup.categoryTargets.toJsonArray { it.toJson() })
             put("categoryHabits", backup.categoryHabits.toJsonArray { it.toJson() })
             put("weeklyPlanEntries", backup.weeklyPlanEntries.toJsonArray { it.toJson() })
+            val thresholds = WeeklyPlanEvaluationPreferences.get(context)
+            put("weeklyPlanThresholds", JSONObject().apply {
+                put("partial", thresholds.partial)
+                put("good", thresholds.good)
+                put("complete", thresholds.complete)
+            })
         }
 
         context.contentResolver.openOutputStream(uri, "wt")?.use { output ->
@@ -90,6 +98,13 @@ object BackupManager {
         // Parse and validate everything before touching the current database.
         val backup = parseBackup(root, version)
         validateBackup(backup)
+        val restoredThresholds = root.optJSONObject("weeklyPlanThresholds")?.let { json ->
+            WeeklyPlanThresholds(
+                partial = json.getInt("partial"),
+                good = json.getInt("good"),
+                complete = json.getInt("complete")
+            )
+        }
 
         val database = DatabaseProvider.getDatabase(context)
         val previousReminders = database.habitReminderDao().getAllRemindersOnce()
@@ -122,6 +137,8 @@ object BackupManager {
                 if (backup.weeklyPlanEntries.isNotEmpty()) database.weeklyPlanEntryDao().upsertEntries(backup.weeklyPlanEntries)
             }
         }
+
+        restoredThresholds?.let { WeeklyPlanEvaluationPreferences.save(context, it) }
 
         // Database restoration is complete. Refresh OS alarms and the widget
         // separately so a scheduler failure cannot roll back restored data.
