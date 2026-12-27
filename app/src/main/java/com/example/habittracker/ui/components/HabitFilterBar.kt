@@ -2,9 +2,12 @@ package com.example.habittracker.ui.components
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -67,15 +70,19 @@ fun HabitFilterBar(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            HabitFilterDropdown(selectedCategory, categories, onCategorySelected)
-            HabitFilterDropdown(selectedPriority, priorities, onPrioritySelected)
-            HabitFilterDropdown(selectedType, types, onTypeSelected)
-            HabitFilterDropdown(selectedStatus, statuses, onStatusSelected)
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .widthIn(min = maxWidth)
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                HabitFilterDropdown(selectedCategory, categories, onCategorySelected)
+                HabitFilterDropdown(selectedPriority, priorities, onPrioritySelected)
+                HabitFilterDropdown(selectedType, types, onTypeSelected)
+                HabitFilterDropdown(selectedStatus, statuses, onStatusSelected)
+            }
         }
         if (hasActiveFilters) {
             TextButton(onClick = onClear) {
@@ -106,7 +113,7 @@ private fun HabitFilterDropdown(
         else -> selectedLabel
     }
 
-    androidx.compose.foundation.layout.Box {
+    Box {
         FilterChip(
             selected = value != "ALL",
             onClick = { expanded = true },
