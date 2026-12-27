@@ -287,7 +287,7 @@ fun SettingsScreen(
                     } else {
                         val validated = runCatching { WeeklyPlanThresholds(partial, good, complete) }
                         if (validated.isFailure) {
-                            thresholdError = "Пороги должны быть в диапазоне 1–300 и идти строго по возрастанию."
+                            thresholdError = "Пороги должны быть в диапазоне 1–100 и идти строго по возрастанию."
                         } else {
                             WeeklyPlanEvaluationPreferences.save(context, validated.getOrThrow())
                             savedThresholds = validated.getOrThrow()
