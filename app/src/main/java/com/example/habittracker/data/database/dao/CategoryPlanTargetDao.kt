@@ -7,6 +7,7 @@ import androidx.room.Query
 import androidx.room.Update
 import com.example.habittracker.data.database.entity.CategoryPlanTargetEntity
 import kotlinx.coroutines.flow.Flow
+import com.example.habittracker.data.database.entity.CategoryPlanTargetEntity
 
 @Dao
 interface CategoryPlanTargetDao {
@@ -27,4 +28,10 @@ interface CategoryPlanTargetDao {
 
     @Query("SELECT * FROM category_plan_targets WHERE categoryPlanId = :categoryPlanId ORDER BY targetType")
     fun observeForCategory(categoryPlanId: Int): Flow<List<CategoryPlanTargetEntity>>
+
+    @Query("SELECT * FROM category_plan_targets")
+    suspend fun getAllOnce(): List<CategoryPlanTargetEntity>
+
+    @Query("DELETE FROM category_plan_targets")
+    suspend fun deleteAll()
 }
