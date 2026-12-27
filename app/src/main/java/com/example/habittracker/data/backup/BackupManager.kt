@@ -10,6 +10,8 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
+import com.example.habittracker.notification.HabitReminderScheduler
+import com.example.habittracker.widget.WidgetUpdater
 
 /**
  * Version 3 contains every Room table. Version 2 remains supported for
@@ -89,13 +91,18 @@ object BackupManager {
         validateBackup(backup)
 
         val database = DatabaseProvider.getDatabase(context)
+        val previousReminders = database.habitReminderDao().getAllRemindersOnce()
         database.withTransaction {
             // Delete child tables first to respect Room foreign keys.
-            database.weeklyPlanEntryDao().deleteAll()
-            database.categoryPlanTargetDao().deleteAll()
-            database.categoryPlanHabitDao().deleteAll()
-            database.categoryPlanDao().deleteAll()
-            database.weeklyPlanDao().deleteAll()
+            // Legacy v2 backups do not contain weekly plans, so preserve those
+            // historical snapshots instead of silently deleting them.
+            if (version == BACKUP_VERSION) {
+                database.weeklyPlanEntryDao().deleteAll()
+                database.categoryPlanTargetDao().deleteAll()
+                database.categoryPlanHabitDao().deleteAll()
+                database.categoryPlanDao().deleteAll()
+                database.weeklyPlanDao().deleteAll()
+            }
             database.habitReminderDao().deleteAllReminders()
             database.habitPauseDao().deleteAllPauses()
             database.habitEntryDao().deleteAllEntries()
@@ -106,16 +113,26 @@ object BackupManager {
             if (backup.entries.isNotEmpty()) database.habitEntryDao().insertEntries(backup.entries)
             if (backup.pauses.isNotEmpty()) database.habitPauseDao().insertPauses(backup.pauses)
             if (backup.reminders.isNotEmpty()) database.habitReminderDao().insertReminders(backup.reminders)
-            if (backup.weeklyPlans.isNotEmpty()) database.weeklyPlanDao().insertAll(backup.weeklyPlans)
-            if (backup.categoryPlans.isNotEmpty()) database.categoryPlanDao().insertAll(backup.categoryPlans)
-            if (backup.categoryTargets.isNotEmpty()) database.categoryPlanTargetDao().insertAll(backup.categoryTargets)
-            if (backup.categoryHabits.isNotEmpty()) database.categoryPlanHabitDao().insertAll(backup.categoryHabits)
-            if (backup.weeklyPlanEntries.isNotEmpty()) database.weeklyPlanEntryDao().upsertEntries(backup.weeklyPlanEntries)
+            if (version == BACKUP_VERSION) {
+                if (backup.weeklyPlans.isNotEmpty()) database.weeklyPlanDao().insertAll(backup.weeklyPlans)
+                if (backup.categoryPlans.isNotEmpty()) database.categoryPlanDao().insertAll(backup.categoryPlans)
+                if (backup.categoryTargets.isNotEmpty()) database.categoryPlanTargetDao().insertAll(backup.categoryTargets)
+                if (backup.categoryHabits.isNotEmpty()) database.categoryPlanHabitDao().insertAll(backup.categoryHabits)
+                if (backup.weeklyPlanEntries.isNotEmpty()) database.weeklyPlanEntryDao().upsertEntries(backup.weeklyPlanEntries)
+            }
         }
+
+        // Database restoration is complete. Refresh OS alarms and the widget
+        // separately so a scheduler failure cannot roll back restored data.
+        val reminderScheduler = HabitReminderScheduler(context.applicationContext)
+        previousReminders.forEach { reminderScheduler.cancelReminder(it.id) }
+        backup.reminders.filter { it.enabled }.forEach { reminderScheduler.scheduleReminder(it) }
+        WidgetUpdater.update(context)
     }
 
     suspend fun reset(context: Context) = withContext(Dispatchers.IO) {
         val database = DatabaseProvider.getDatabase(context)
+        val previousReminders = database.habitReminderDao().getAllRemindersOnce()
         database.withTransaction {
             database.weeklyPlanEntryDao().deleteAll()
             database.categoryPlanTargetDao().deleteAll()
@@ -127,6 +144,9 @@ object BackupManager {
             database.habitEntryDao().deleteAllEntries()
             database.habitDao().deleteAllHabits()
         }
+        val reminderScheduler = HabitReminderScheduler(context.applicationContext)
+        previousReminders.forEach { reminderScheduler.cancelReminder(it.id) }
+        WidgetUpdater.update(context)
     }
 
     private fun parseBackup(root: JSONObject, version: Int): BackupData {
