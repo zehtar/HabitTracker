@@ -78,7 +78,7 @@ fun WeeklyPlanScreen(onOpenHistory: () -> Unit) {
     val context = LocalContext.current
     val viewModel: WeeklyPlanViewModel = viewModel(factory = WeeklyPlanViewModelFactory(context))
     val uiState by viewModel.uiState.collectAsState()
-    val evaluationThresholds = remember(context) { WeeklyPlanEvaluationPreferences.get(context) }
+    val evaluationThresholds = WeeklyPlanEvaluationPreferences.get(context)
 
     LaunchedEffect(Unit) { viewModel.loadPlan() }
 
