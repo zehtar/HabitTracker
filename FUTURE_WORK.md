@@ -1,41 +1,43 @@
-# Future Work
+# Будущие улучшения
 
-This document tracks improvements that are worth considering but are intentionally deferred.
-These items are not current commitments and do not need to be implemented unless they become relevant.
+Этот документ содержит задачи и улучшения, которые стоит рассмотреть в будущем, но которые намеренно отложены.
+Они не являются обязательствами и не требуют немедленной реализации.
 
-## Functional improvements
+[English version](FUTURE_WORK.en.md)
 
-- [ ] **Pause date logic**
-  - Review places where pause calculations use `LocalDate.now()` instead of the date selected in the UI.
-  - Make pause-related state consistent when viewing past or future dates.
-  - Priority: low for now; pauses are rarely used.
+## Функциональные улучшения
 
-- [ ] **Reminder repeat types**
-  - Review reminder scheduling and make sure every supported `repeatType` is handled correctly.
-  - Verify that actual notification behavior matches the user's selected repeat settings.
+- [ ] **Логика дат при паузах**
+  - Проверить места, где расчёт паузы использует `LocalDate.now()` вместо даты, выбранной в интерфейсе.
+  - Обеспечить корректное отображение состояния привычки при просмотре прошлых и будущих дат.
+  - Приоритет сейчас низкий: паузы используются редко.
 
-- [ ] **Widget synchronization**
-  - Audit all data-changing operations and ensure they trigger a widget refresh when needed.
-  - Check the update chain for cases where a refresh can be skipped or interrupted.
-  - Verify that the widget does not display stale data after changes.
+- [ ] **Повторение напоминаний**
+  - Проверить планирование напоминаний и обработку всех поддерживаемых значений `repeatType`.
+  - Убедиться, что уведомления соответствуют выбранному пользователем расписанию.
 
-## Quality and maintainability
+- [ ] **Синхронизация виджета**
+  - Проверить все операции изменения данных и убедиться, что при необходимости они запускают обновление виджета.
+  - Найти ситуации, в которых цепочка обновления может прерываться или пропускаться.
+  - Проверить, что после изменений виджет не показывает устаревшие данные.
 
-- [ ] **Automated tests**
-  - Add focused tests for pause logic, reminder scheduling, widget-related data updates, and backup/restore.
-  - Prioritize regression tests around data integrity.
+## Качество и поддерживаемость
 
-- [ ] **Repository and BackupManager refactoring**
-  - Review oversized classes and split responsibilities only where this improves clarity and maintainability.
-  - Avoid architectural changes for their own sake; preserve the current Compose → ViewModel → Repository → Room structure.
+- [ ] **Автоматические тесты**
+  - Добавить целевые тесты для логики пауз, планирования напоминаний, обновления данных виджета и резервного копирования/восстановления.
+  - В первую очередь покрыть регрессионными тестами сценарии, связанные с целостностью данных.
 
-- [ ] **Gradle cleanup and release optimization**
-  - Remove redundant Gradle configuration.
-  - Review release build settings and enable appropriate optimization where safe.
-  - Verify release builds after configuration changes.
+- [ ] **Рефакторинг Repository и BackupManager**
+  - Пересмотреть крупные классы и разделять ответственность только там, где это улучшит понятность и поддержку кода.
+  - Не менять архитектуру ради самого рефакторинга; сохранить текущую структуру Compose → ViewModel → Repository → Room.
 
-## Current policy
+- [ ] **Очистка Gradle и оптимизация Release**
+  - Удалить дублирующуюся конфигурацию Gradle.
+  - Проверить настройки Release-сборки и безопасно включить подходящие оптимизации.
+  - Проверить Release-сборки после изменения конфигурации.
 
-The items above are deferred technical debt, not known data-loss emergencies.
-The backup/restore improvements and removal of Room's destructive migration fallback have been addressed separately.
-Revisit this list when working on the related features or preparing a broader maintenance pass.
+## Текущий подход
+
+Перечисленные пункты — отложенный технический долг, а не известные критические проблемы с потерей данных.
+Улучшения резервного копирования/восстановления и удаление destructive fallback у Room уже выполнены отдельно.
+Возвращаться к этому списку следует при работе над соответствующими функциями или во время отдельного этапа технического обслуживания.
