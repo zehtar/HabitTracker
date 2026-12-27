@@ -35,7 +35,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -68,7 +67,7 @@ fun WeeklyPlanHistoryScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val viewModel: WeeklyPlanHistoryViewModel = viewModel(factory = WeeklyPlanHistoryViewModelFactory(context))
     val uiState by viewModel.uiState.collectAsState()
-    val evaluationThresholds = remember(context) { WeeklyPlanEvaluationPreferences.get(context) }
+    val evaluationThresholds = WeeklyPlanEvaluationPreferences.get(context)
 
     uiState.selectedPlan?.let { details ->
         ApprovedWeeklyPlanDialog(details = details, thresholds = evaluationThresholds, onDismiss = viewModel::closePlan)
