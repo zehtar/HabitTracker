@@ -46,6 +46,8 @@ import androidx.compose.ui.Alignment
 import com.example.habittracker.widget.WidgetUpdater
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import java.time.ZoneOffset
 
 
@@ -187,7 +189,7 @@ fun HabitTrackerScreen(
                         fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
                     )
                     Text(
-                        text = if (selectedDate == LocalDate.now()) "Сегодняшний список" else selectedDate.toString(),
+                        text = if (selectedDate == LocalDate.now()) "Сегодня" else selectedDate.format(DateTimeFormatter.ofPattern("d MMMM", Locale("ru"))),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
