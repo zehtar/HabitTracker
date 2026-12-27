@@ -320,7 +320,8 @@ class WeeklyPlanRepository(
                 plan.copy(
                     status = DRAFT_STATUS,
                     note = null,
-                    loadRating = null
+                    loadRating = null,
+                    selfAssessment = null
                 )
             )
         }
@@ -330,10 +331,14 @@ class WeeklyPlanRepository(
         weeklyPlanId: Int,
         note: String? = null,
         loadRating: String? = null,
+        selfAssessment: Int? = null,
         today: LocalDate = LocalDate.now()
     ) {
         require(loadRating == null || loadRating in LOAD_RATINGS) {
             "Неизвестная оценка нагрузки"
+        }
+        require(selfAssessment == null || selfAssessment in 1..5) {
+            "Самооценка должна быть от 1 до 5"
         }
 
         database.withTransaction {
@@ -384,7 +389,8 @@ class WeeklyPlanRepository(
                 plan.copy(
                     status = APPROVED_STATUS,
                     note = note?.trim()?.takeIf { it.isNotEmpty() },
-                    loadRating = loadRating
+                    loadRating = loadRating,
+                    selfAssessment = selfAssessment
                 )
             )
         }

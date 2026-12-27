@@ -5,6 +5,8 @@ import android.net.Uri
 import androidx.room.withTransaction
 import com.example.habittracker.data.database.DatabaseProvider
 import com.example.habittracker.data.database.entity.*
+import com.example.habittracker.data.repository.WeeklyPlanEvaluationPreferences
+import com.example.habittracker.data.repository.WeeklyPlanThresholds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -14,12 +16,12 @@ import com.example.habittracker.notification.HabitReminderScheduler
 import com.example.habittracker.widget.WidgetUpdater
 
 /**
- * Version 3 contains every Room table. Version 2 remains supported for
- * compatibility with backups created before reminders, pauses and plans
- * were included in backup files.
+ * Version 4 adds weekly-plan evaluation data. Version 3 contains every Room
+ * table, and version 2 remains supported for older backups without plans.
  */
 object BackupManager {
-    private const val BACKUP_VERSION = 3
+    private const val BACKUP_VERSION = 4
+    private const val PLAN_BACKUP_VERSION = 3
     private const val LEGACY_BACKUP_VERSION = 2
     private val validHabitTypes = setOf("CHECK", "TIME", "COUNTER")
 
@@ -62,6 +64,12 @@ object BackupManager {
             put("categoryTargets", backup.categoryTargets.toJsonArray { it.toJson() })
             put("categoryHabits", backup.categoryHabits.toJsonArray { it.toJson() })
             put("weeklyPlanEntries", backup.weeklyPlanEntries.toJsonArray { it.toJson() })
+            val thresholds = WeeklyPlanEvaluationPreferences.get(context)
+            put("weeklyPlanThresholds", JSONObject().apply {
+                put("partial", thresholds.partial)
+                put("good", thresholds.good)
+                put("complete", thresholds.complete)
+            })
         }
 
         context.contentResolver.openOutputStream(uri, "wt")?.use { output ->
@@ -82,13 +90,20 @@ object BackupManager {
         }
 
         val version = root.optInt("version", -1)
-        if (version != BACKUP_VERSION && version != LEGACY_BACKUP_VERSION) {
+        if (version != BACKUP_VERSION && version != PLAN_BACKUP_VERSION && version != LEGACY_BACKUP_VERSION) {
             throw IllegalArgumentException("Неподдерживаемая версия backup-файла: " + version)
         }
 
         // Parse and validate everything before touching the current database.
         val backup = parseBackup(root, version)
         validateBackup(backup)
+        val restoredThresholds = root.optJSONObject("weeklyPlanThresholds")?.let { json ->
+            WeeklyPlanThresholds(
+                partial = json.getInt("partial"),
+                good = json.getInt("good"),
+                complete = json.getInt("complete")
+            )
+        }
 
         val database = DatabaseProvider.getDatabase(context)
         val previousReminders = database.habitReminderDao().getAllRemindersOnce()
@@ -96,7 +111,7 @@ object BackupManager {
             // Delete child tables first to respect Room foreign keys.
             // Legacy v2 backups do not contain weekly plans, so preserve those
             // historical snapshots instead of silently deleting them.
-            if (version == BACKUP_VERSION) {
+            if (version >= PLAN_BACKUP_VERSION) {
                 database.weeklyPlanEntryDao().deleteAll()
                 database.categoryPlanTargetDao().deleteAll()
                 database.categoryPlanHabitDao().deleteAll()
@@ -113,7 +128,7 @@ object BackupManager {
             if (backup.entries.isNotEmpty()) database.habitEntryDao().insertEntries(backup.entries)
             if (backup.pauses.isNotEmpty()) database.habitPauseDao().insertPauses(backup.pauses)
             if (backup.reminders.isNotEmpty()) database.habitReminderDao().insertReminders(backup.reminders)
-            if (version == BACKUP_VERSION) {
+            if (version >= PLAN_BACKUP_VERSION) {
                 if (backup.weeklyPlans.isNotEmpty()) database.weeklyPlanDao().insertAll(backup.weeklyPlans)
                 if (backup.categoryPlans.isNotEmpty()) database.categoryPlanDao().insertAll(backup.categoryPlans)
                 if (backup.categoryTargets.isNotEmpty()) database.categoryPlanTargetDao().insertAll(backup.categoryTargets)
@@ -121,6 +136,8 @@ object BackupManager {
                 if (backup.weeklyPlanEntries.isNotEmpty()) database.weeklyPlanEntryDao().upsertEntries(backup.weeklyPlanEntries)
             }
         }
+
+        restoredThresholds?.let { WeeklyPlanEvaluationPreferences.save(context, it) }
 
         // Database restoration is complete. Refresh OS alarms and the widget
         // separately so a scheduler failure cannot roll back restored data.
@@ -158,9 +175,9 @@ object BackupManager {
                 color = json.getLong("color"),
                 habitType = json.optString("habitType", "TIME"),
                 guideline = json.nullableString("guideline"),
-                category = if (version >= BACKUP_VERSION) json.nullableString("category") else null,
-                priority = if (version >= BACKUP_VERSION) json.optString("priority", "IMPORTANT") else "IMPORTANT",
-                streakResetDate = if (version >= BACKUP_VERSION) json.nullableString("streakResetDate") else null
+                category = if (version >= PLAN_BACKUP_VERSION) json.nullableString("category") else null,
+                priority = if (version >= PLAN_BACKUP_VERSION) json.optString("priority", "IMPORTANT") else "IMPORTANT",
+                streakResetDate = if (version >= PLAN_BACKUP_VERSION) json.nullableString("streakResetDate") else null
             )
         }
 
@@ -210,7 +227,8 @@ object BackupManager {
                     createdAt = json.getString("createdAt"),
                     status = json.getString("status"),
                     note = json.nullableString("note"),
-                    loadRating = json.nullableString("loadRating")
+                    loadRating = json.nullableString("loadRating"),
+                    selfAssessment = if (version >= BACKUP_VERSION && !json.isNull("selfAssessment")) json.getInt("selfAssessment") else null
                 )
             },
             categoryPlans = root.requiredArray("categoryPlans").mapObjects { json ->
@@ -330,6 +348,11 @@ object BackupManager {
             validDate(plan.weekEndDate)
             require(plan.weekEndDate >= plan.weekStartDate) { "Некорректный период недельного плана, ID " + plan.id }
         }
+        data.weeklyPlans.forEach { plan ->
+            require(plan.selfAssessment == null || plan.selfAssessment in 1..5) {
+                "Некорректная самооценка недели, ID " + plan.id
+            }
+        }
         require(data.weeklyPlans.map { it.weekStartDate }.distinct().size == data.weeklyPlans.size) {
             "Несколько недельных планов имеют одну дату начала"
         }
@@ -428,7 +451,7 @@ object BackupManager {
     private fun WeeklyPlanEntity.toJson() = JSONObject().apply {
         put("id", id); put("weekStartDate", weekStartDate); put("weekEndDate", weekEndDate)
         put("createdAt", createdAt); put("status", status); putNullable("note", note)
-        putNullable("loadRating", loadRating)
+        putNullable("loadRating", loadRating); put("selfAssessment", selfAssessment ?: JSONObject.NULL)
     }
 
     private fun CategoryPlanEntity.toJson() = JSONObject().apply {

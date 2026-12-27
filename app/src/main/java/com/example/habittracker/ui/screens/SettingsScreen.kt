@@ -11,6 +11,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
@@ -18,6 +22,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.example.habittracker.data.backup.BackupManager
+import com.example.habittracker.data.repository.WeeklyPlanEvaluationPreferences
+import com.example.habittracker.data.repository.WeeklyPlanThresholds
 import com.example.habittracker.widget.WidgetUpdater
 import kotlinx.coroutines.launch
 
@@ -29,6 +35,13 @@ fun SettingsScreen(
     val context = LocalContext.current
 
     val scope = rememberCoroutineScope()
+
+    var savedThresholds by remember { mutableStateOf(WeeklyPlanEvaluationPreferences.get(context)) }
+    var showThresholdDialog by remember { mutableStateOf(false) }
+    var partialThreshold by remember { mutableStateOf(savedThresholds.partial.toString()) }
+    var goodThreshold by remember { mutableStateOf(savedThresholds.good.toString()) }
+    var completeThreshold by remember { mutableStateOf(savedThresholds.complete.toString()) }
+    var thresholdError by remember { mutableStateOf<String?>(null) }
 
     var showResetDialog by remember {
         mutableStateOf(false)
@@ -148,6 +161,29 @@ fun SettingsScreen(
         )
 
         SettingsSection(
+            title = "Недельный план"
+        )
+
+        SettingsItem(
+            title = "Пороги оценки прогресса",
+            subtitle = "Частичный: ${savedThresholds.partial}%, хороший: ${savedThresholds.good}%, цель: ${savedThresholds.complete}%",
+            onClick = {
+                val current = WeeklyPlanEvaluationPreferences.get(context)
+                partialThreshold = current.partial.toString()
+                goodThreshold = current.good.toString()
+                completeThreshold = current.complete.toString()
+                thresholdError = null
+                showThresholdDialog = true
+            }
+        )
+
+        HorizontalDivider(
+            modifier = Modifier.padding(
+                vertical = 8.dp
+            )
+        )
+
+        SettingsSection(
             title = "Данные"
         )
 
@@ -205,6 +241,65 @@ fun SettingsScreen(
             title = "GitHub",
             subtitle = "HabitTracker",
             enabled = false
+        )
+    }
+
+    if (showThresholdDialog) {
+        AlertDialog(
+            onDismissRequest = { showThresholdDialog = false },
+            title = { Text("Пороги оценки прогресса") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Укажите минимальный процент для каждой оценки. Значения должны идти по возрастанию.")
+                    OutlinedTextField(
+                        value = partialThreshold,
+                        onValueChange = { partialThreshold = it; thresholdError = null },
+                        label = { Text("Частичный результат (%)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = goodThreshold,
+                        onValueChange = { goodThreshold = it; thresholdError = null },
+                        label = { Text("Хороший результат (%)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = completeThreshold,
+                        onValueChange = { completeThreshold = it; thresholdError = null },
+                        label = { Text("Цель достигнута (%)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true
+                    )
+                    if (thresholdError != null) {
+                        Text(thresholdError!!, color = androidx.compose.material3.MaterialTheme.colorScheme.error)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val partial = partialThreshold.toIntOrNull()
+                    val good = goodThreshold.toIntOrNull()
+                    val complete = completeThreshold.toIntOrNull()
+                    if (partial == null || good == null || complete == null) {
+                        thresholdError = "Введите целые числа."
+                    } else {
+                        val validated = runCatching { WeeklyPlanThresholds(partial, good, complete) }
+                        if (validated.isFailure) {
+                            thresholdError = "Пороги должны быть в диапазоне 1–100 и идти строго по возрастанию."
+                        } else {
+                            WeeklyPlanEvaluationPreferences.save(context, validated.getOrThrow())
+                            savedThresholds = validated.getOrThrow()
+                            showThresholdDialog = false
+                            Toast.makeText(context, "Пороги сохранены", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }) { Text("Сохранить") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showThresholdDialog = false }) { Text("Отмена") }
+            }
         )
     }
 

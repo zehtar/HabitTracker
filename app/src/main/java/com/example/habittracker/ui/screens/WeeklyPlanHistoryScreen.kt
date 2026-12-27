@@ -28,6 +28,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -45,6 +46,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.ui.platform.LocalContext
 import com.example.habittracker.data.database.entity.WeeklyPlanEntity
 import com.example.habittracker.data.repository.WeeklyPlanDetails
+import com.example.habittracker.data.repository.WeeklyPlanEvaluationPreferences
+import com.example.habittracker.data.repository.WeeklyPlanThresholds
+import com.example.habittracker.data.repository.calculateWeeklyPlanProgress
+import com.example.habittracker.data.repository.calculateCategoryProgress
 import com.example.habittracker.viewmodel.WeeklyPlanHistoryViewModel
 import com.example.habittracker.viewmodel.WeeklyPlanHistoryViewModelFactory
 import java.time.LocalDate
@@ -62,9 +67,10 @@ fun WeeklyPlanHistoryScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val viewModel: WeeklyPlanHistoryViewModel = viewModel(factory = WeeklyPlanHistoryViewModelFactory(context))
     val uiState by viewModel.uiState.collectAsState()
+    val evaluationThresholds = WeeklyPlanEvaluationPreferences.get(context)
 
     uiState.selectedPlan?.let { details ->
-        ApprovedWeeklyPlanDialog(details = details, onDismiss = viewModel::closePlan)
+        ApprovedWeeklyPlanDialog(details = details, thresholds = evaluationThresholds, onDismiss = viewModel::closePlan)
     }
 
     Column(
@@ -239,7 +245,7 @@ private fun WeeklyPlanHistoryCard(plan: WeeklyPlanEntity, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ApprovedWeeklyPlanDialog(details: WeeklyPlanDetails, onDismiss: () -> Unit) {
+private fun ApprovedWeeklyPlanDialog(details: WeeklyPlanDetails, thresholds: WeeklyPlanThresholds, onDismiss: () -> Unit) {
     val start = LocalDate.parse(details.plan.weekStartDate)
     val end = LocalDate.parse(details.plan.weekEndDate)
     val formatter = DateTimeFormatter.ofPattern("d MMM yyyy", Locale("ru"))
@@ -280,6 +286,13 @@ private fun ApprovedWeeklyPlanDialog(details: WeeklyPlanDetails, onDismiss: () -
                         }
                         if (category.targets.isEmpty()) {
                             Text("Цели не были заданы", color = Color(0xFF9693AD))
+                        } else {
+                            val categoryPercent = calculateCategoryProgress(category.targets)
+                            Text(
+                                "Прогресс категории: $categoryPercent% · ${thresholds.label(categoryPercent)}",
+                                color = HistoryIndigo,
+                                style = MaterialTheme.typography.labelMedium
+                            )
                         }
                         category.targets.forEach { target ->
                             val actual = target.actualValue ?: 0
@@ -304,12 +317,30 @@ private fun ApprovedWeeklyPlanDialog(details: WeeklyPlanDetails, onDismiss: () -
                     }
                 }
 
+                val overallProgress = calculateWeeklyPlanProgress(details.categories.flatMap { it.targets })
                 Column(
                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
                         .background(HistoryPale).padding(13.dp),
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    Text("Оценка недели", fontWeight = FontWeight.SemiBold, color = Color(0xFFECEBFA))
+                    Text("Общий результат", fontWeight = FontWeight.SemiBold, color = Color(0xFFECEBFA))
+                    Text(
+                        if (overallProgress.targetCount == 0) "Цели не были заданы"
+                        else "${overallProgress.averagePercent}% · ${thresholds.label(overallProgress.averagePercent)}",
+                        color = HistoryIndigo
+                    )
+                    Text(
+                        "${overallProgress.completedTargets} из ${overallProgress.targetCount} целей достигнуто",
+                        color = Color(0xFFAAA7C0),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    HorizontalDivider(color = Color(0xFF454252))
+                    Text("Самооценка результата", fontWeight = FontWeight.SemiBold, color = Color(0xFFECEBFA))
+                    Text(
+                        details.plan.selfAssessment?.let { "$it из 5" } ?: "Не указана",
+                        color = HistoryIndigo
+                    )
+                    Text("Оценка нагрузки", fontWeight = FontWeight.SemiBold, color = Color(0xFFECEBFA))
                     Text(
                         details.plan.loadRating?.let(::loadRatingLabel) ?: "Не указана",
                         color = HistoryIndigo

@@ -19,7 +19,7 @@ import com.example.habittracker.data.database.entity.*
         CategoryPlanHabitEntity::class,
         WeeklyPlanEntryEntity::class
     ],
-    version = 9,
+    version = 10,
     exportSchema = false
 )
 abstract class HabitDatabase : RoomDatabase() {
@@ -272,5 +272,10 @@ val MIGRATION_3_4 = object : Migration(3, 4) {
             ADD COLUMN requireCompletion INTEGER NOT NULL DEFAULT 0
             """.trimIndent()
         )
+    }
+}
+val MIGRATION_9_10 = object : Migration(9, 10) {
+    override fun migrate(database: SupportSQLiteDatabase) {
+        database.execSQL("ALTER TABLE weekly_plans ADD COLUMN selfAssessment INTEGER")
     }
 }
