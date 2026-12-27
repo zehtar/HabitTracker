@@ -145,7 +145,7 @@ fun WeeklyPlanScreen(onOpenHistory: () -> Unit) {
                             onCheck = viewModel::finishTestWeek,
                             onEditPlan = if (!isDraft) viewModel::reopenCurrentPlanForEditing else null,
                             onHistory = onOpenHistory,
-                            onPreviousReport = if (pendingReport != null) viewModel::showReportAgain else null,
+                            onPreviousReport = if (pendingReport != null && !uiState.isTestReport) viewModel::showReportAgain else null,
                             isBusy = uiState.isApproving
                         )
                     }
