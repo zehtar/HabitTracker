@@ -162,108 +162,85 @@ fun HabitTrackerScreen(
                 .padding(top = 8.dp, bottom = 16.dp)
         ) {
             WeekSelector(
-
                 weekStart = weekStart,
-
                 selectedDate = selectedDate,
-
-                onPreviousWeek = {
-                    viewModel.previousWeek()
-                },
-
-                onNextWeek = {
-                    viewModel.nextWeek()
-                },
-
-                onDateSelected = {
-                    viewModel.selectDate(it)
-                }
-
+                onPreviousWeek = viewModel::previousWeek,
+                onNextWeek = viewModel::nextWeek,
+                onDateSelected = viewModel::selectDate
             )
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             val activeHabits = habits.filterNot { it.isPaused }
             val completedHabits = activeHabits.count { it.completed }
-            val progress = if (activeHabits.isEmpty()) {
-                0f
-            } else {
-                completedHabits.toFloat() / activeHabits.size
-            }
+            val progress = if (activeHabits.isEmpty()) 0f
+            else completedHabits.toFloat() / activeHabits.size
 
-            Column(
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Привычки",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                    )
+                    Text(
+                        text = if (selectedDate == LocalDate.now()) "Сегодняшний список" else selectedDate.toString(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 Text(
-                    text = "Привычки",
-                    style = MaterialTheme.typography.headlineSmall,
+                    text = "$completedHabits / ${activeHabits.size}",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.primary,
                     fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
                 )
+            }
 
-                androidx.compose.material3.Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-                    colors = androidx.compose.material3.CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                    )
+            Spacer(modifier = Modifier.height(8.dp))
+
+            androidx.compose.material3.Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp),
+                colors = androidx.compose.material3.CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                ),
+                elevation = androidx.compose.material3.CardDefaults.cardElevation(defaultElevation = 0.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Прогресс дня",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
-                            )
-                            Spacer(modifier = Modifier.weight(1f))
-                            Text(
-                                text = "$completedHabits / ${activeHabits.size}",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
-                            )
-                        }
+                        Text(
+                            text = "Прогресс дня",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.weight(1f))
+                        Text(
+                            text = if (activeHabits.isEmpty()) "Нет активных привычек" else "${(progress * 100).toInt()}%",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
+                        )
+                    }
+                    Box(
+                        modifier = Modifier.fillMaxWidth().height(6.dp)
+                            .clip(androidx.compose.foundation.shape.CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                    ) {
                         Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(7.dp)
+                            modifier = Modifier.fillMaxWidth(progress).fillMaxHeight()
                                 .clip(androidx.compose.foundation.shape.CircleShape)
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(progress)
-                                    .fillMaxHeight()
-                                    .clip(androidx.compose.foundation.shape.CircleShape)
-                                    .background(MaterialTheme.colorScheme.primary)
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = if (activeHabits.isEmpty()) {
-                                    "Нет активных привычек"
-                                } else {
-                                    "${(progress * 100).toInt()}% выполнено"
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(modifier = Modifier.weight(1f))
-                            Text(
-                                text = "Показано: ${filteredHabits.size} из ${habits.size}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                                .background(MaterialTheme.colorScheme.primary)
+                        )
                     }
                 }
             }
@@ -287,11 +264,11 @@ fun HabitTrackerScreen(
                 },
                 hasActiveFilters =
                     selectedCategoryFilter != "ALL" ||
-                        selectedPriorityFilter != "ALL" ||
-                        selectedTypeFilter != "ALL" ||
-                        selectedStatusFilter != "ALL"
+                    selectedPriorityFilter != "ALL" ||
+                    selectedTypeFilter != "ALL" ||
+                    selectedStatusFilter != "ALL"
             )
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(4.dp))
 
             LazyColumn(
                 modifier = Modifier.fillMaxWidth().weight(1f),
@@ -303,6 +280,36 @@ fun HabitTrackerScreen(
 
                 val sortedHabits = filteredHabits.sortedByDescending {
                     it.completed
+                }
+
+                if (sortedHabits.isEmpty()) {
+                    item {
+                        androidx.compose.material3.Card(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp),
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
+                            colors = androidx.compose.material3.CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                            )
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(22.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(7.dp)
+                            ) {
+                                Text(
+                                    if (habits.isEmpty()) "Пока нет привычек" else "Ничего не найдено",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
+                                )
+                                Text(
+                                    if (habits.isEmpty()) "Добавьте первую привычку с помощью кнопки +"
+                                    else "Измените фильтры или сбросьте их, чтобы увидеть привычки.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
                 }
 
                 itemsIndexed(
