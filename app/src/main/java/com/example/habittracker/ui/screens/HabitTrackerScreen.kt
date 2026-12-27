@@ -284,7 +284,6 @@ fun HabitTrackerScreen(
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.width(88.dp))
                 }
             }
 
