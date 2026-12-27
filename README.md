@@ -1,62 +1,64 @@
 # HabitTracker
 
-A personal Android app for building consistent routines and understanding how you spend your time.
+[English version](README.en.md)
 
-HabitTracker lets you track habits in three different ways, plan your week by category, review your progress, and keep your routine visible with reminders and a home screen widget.
+Персональное Android-приложение для формирования устойчивых привычек, планирования недели и анализа затраченного времени.
 
-## Download
+HabitTracker позволяет отслеживать привычки тремя способами, планировать неделю по категориям, анализировать прогресс и следить за распорядком с помощью напоминаний и виджета главного экрана.
 
-Download the latest APK from the [GitHub Releases](../../releases/latest) page.
+## Скачать
 
-## Features
+Последнюю версию APK можно найти на странице [GitHub Releases](../../releases/latest).
 
-### Habit tracking
-- Create, edit, and delete habits.
-- Track habits as **completion**, **time spent**, or **count**.
-- Assign each habit a category and priority.
-- Customize habit icons and colors.
-- Add an optional personal guideline to a habit.
-- Pause habits temporarily or indefinitely.
-- Reset a habit streak without deleting its history.
+## Возможности
 
-### Weekly planning
-- Set weekly targets for categories instead of scheduling individual habits day by day.
-- Track time, completion counts, and numeric counts separately.
-- Compare planned targets with actual results.
-- Review completed weekly plans and their history.
+### Отслеживание привычек
+- Создание, редактирование и удаление привычек.
+- Три типа отслеживания: **выполнение**, **затраченное время** и **количество**.
+- Назначение категории и приоритета каждой привычке.
+- Настройка иконок и цветов привычек.
+- Необязательное добавление личного ориентира к привычке.
+- Временная или бессрочная приостановка привычек.
+- Сброс серии выполнений без удаления истории.
 
-### Statistics and history
-- View daily and weekly progress.
-- Track streaks and completion history in a calendar.
-- Review activity statistics and time spent.
-- Compare current and previous periods.
-- Explore statistics for individual habits and categories.
+### Недельное планирование
+- Установка недельных целей для категорий вместо ежедневного расписания отдельных привычек.
+- Раздельный учёт времени, количества выполнений и числовых значений.
+- Сравнение запланированных целей с фактическими результатами.
+- Просмотр завершённых недельных планов и их истории.
 
-### Reminders and widget
-- Set reminders for habits.
-- View your habits and daily progress from the Android home screen.
-- Open a habit directly from the widget.
-- Keep the widget updated as your progress changes.
+### Статистика и история
+- Просмотр прогресса за день и неделю.
+- Отслеживание серий и истории выполнений в календаре.
+- Анализ активности и затраченного времени.
+- Сравнение текущих и предыдущих периодов.
+- Просмотр статистики отдельных привычек и категорий.
 
-## Screenshots
+### Напоминания и виджет
+- Настройка напоминаний для привычек.
+- Просмотр привычек и дневного прогресса на главном экране Android.
+- Переход к привычке непосредственно из виджета.
+- Обновление виджета при изменении прогресса.
 
-Screenshots will be added in a future update.
+## Скриншоты
 
-## Tech stack
+Скриншоты будут добавлены в одном из следующих обновлений документации.
+
+## Технологии
 
 - **Kotlin**
 - **Jetpack Compose**
 - **Material 3**
-- **Room** and **SQLite**
-- **Kotlin Coroutines** and **StateFlow**
+- **Room** и **SQLite**
+- **Kotlin Coroutines** и **StateFlow**
 - **AndroidX ViewModel**
 - **Navigation Compose**
-- **Jetpack Glance** for the home screen widget
-- **WorkManager** for background work
+- **Jetpack Glance** для виджета главного экрана
+- **WorkManager** для фоновых задач
 
-## Architecture
+## Архитектура
 
-The app follows a layered architecture:
+Приложение использует слоистую архитектуру:
 
 ```text
 Compose UI
@@ -70,21 +72,21 @@ Repository
   SQLite
 ```
 
-## Requirements
+## Системные требования
 
-- Android 9.0 (API 28) or higher.
+- Android 9.0 (API 28) или выше.
 
-## Installation
+## Установка
 
-1. Open the [Releases](../../releases/latest) page.
-2. Download the APK attached to the latest release.
-3. Install the APK on your Android device.
-4. If Android asks for permission, allow installation from your browser or file manager.
+1. Откройте страницу [Releases](../../releases/latest).
+2. Скачайте APK из последнего релиза.
+3. Установите APK на Android-устройство.
+4. Если Android запросит разрешение, разрешите установку приложений из браузера или файлового менеджера.
 
-## Data
+## Хранение данных
 
-Habit data is stored locally on the device using Room and SQLite. The app does not require an account to track habits.
+Данные о привычках хранятся локально на устройстве с помощью Room и SQLite. Для отслеживания привычек не требуется учётная запись.
 
-## Project status
+## Статус проекта
 
-The core feature set is implemented. The project is currently focused on final testing, polish, and release preparation.
+Основной набор функций реализован. Сейчас проект находится на этапе тестирования, доработки интерфейса и подготовки к релизу.
