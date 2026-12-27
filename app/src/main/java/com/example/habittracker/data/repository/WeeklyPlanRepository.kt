@@ -53,6 +53,13 @@ class WeeklyPlanRepository(
         "PERSONAL_DEVELOPMENT" to "Личное развитие"
     )
 
+    suspend fun getPlanForWeek(weekStart: LocalDate): WeeklyPlanEntity? {
+        require(weekStart.dayOfWeek == DayOfWeek.MONDAY) {
+            "Дата начала недели должна приходиться на понедельник"
+        }
+        return weeklyPlanDao.getByWeekStart(weekStart.toString())
+    }
+
     /**
      * Returns the existing plan for this Monday or creates a new draft.
      * Habits and category names are snapshotted when the draft is created.
