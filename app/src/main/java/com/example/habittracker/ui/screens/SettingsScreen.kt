@@ -36,7 +36,7 @@ fun SettingsScreen(
 
     val scope = rememberCoroutineScope()
 
-    val savedThresholds = remember { WeeklyPlanEvaluationPreferences.get(context) }
+    var savedThresholds by remember { mutableStateOf(WeeklyPlanEvaluationPreferences.get(context)) }
     var showThresholdDialog by remember { mutableStateOf(false) }
     var partialThreshold by remember { mutableStateOf(savedThresholds.partial.toString()) }
     var goodThreshold by remember { mutableStateOf(savedThresholds.good.toString()) }
@@ -290,6 +290,7 @@ fun SettingsScreen(
                             thresholdError = "Пороги должны быть в диапазоне 1–300 и идти строго по возрастанию."
                         } else {
                             WeeklyPlanEvaluationPreferences.save(context, validated.getOrThrow())
+                            savedThresholds = validated.getOrThrow()
                             showThresholdDialog = false
                             Toast.makeText(context, "Пороги сохранены", Toast.LENGTH_SHORT).show()
                         }
