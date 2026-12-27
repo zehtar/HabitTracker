@@ -114,7 +114,7 @@ object BackupManager {
             if (backup.entries.isNotEmpty()) database.habitEntryDao().insertEntries(backup.entries)
             if (backup.pauses.isNotEmpty()) database.habitPauseDao().insertPauses(backup.pauses)
             if (backup.reminders.isNotEmpty()) database.habitReminderDao().insertReminders(backup.reminders)
-            if (version == BACKUP_VERSION) {
+            if (version >= PLAN_BACKUP_VERSION) {
                 if (backup.weeklyPlans.isNotEmpty()) database.weeklyPlanDao().insertAll(backup.weeklyPlans)
                 if (backup.categoryPlans.isNotEmpty()) database.categoryPlanDao().insertAll(backup.categoryPlans)
                 if (backup.categoryTargets.isNotEmpty()) database.categoryPlanTargetDao().insertAll(backup.categoryTargets)
@@ -160,8 +160,8 @@ object BackupManager {
                 habitType = json.optString("habitType", "TIME"),
                 guideline = json.nullableString("guideline"),
                 category = if (version >= PLAN_BACKUP_VERSION) json.nullableString("category") else null,
-                priority = if (version >= BACKUP_VERSION) json.optString("priority", "IMPORTANT") else "IMPORTANT",
-                streakResetDate = if (version >= BACKUP_VERSION) json.nullableString("streakResetDate") else null
+                priority = if (version >= PLAN_BACKUP_VERSION) json.optString("priority", "IMPORTANT") else "IMPORTANT",
+                streakResetDate = if (version >= PLAN_BACKUP_VERSION) json.nullableString("streakResetDate") else null
             )
         }
 
