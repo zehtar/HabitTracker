@@ -667,7 +667,7 @@ private fun WeeklyPlanReportDialog(
 ) {
     var note by remember(report.plan.id) { mutableStateOf(report.plan.note.orEmpty()) }
     var selectedRating by remember(report.plan.id) { mutableStateOf(report.plan.loadRating ?: "NORMAL") }
-    var selectedSelfAssessment by remember(report.plan.id) { mutableIntStateOf(report.plan.selfAssessment ?: 3) }
+    var selectedSelfAssessment by remember(report.plan.id) { mutableStateOf(report.plan.selfAssessment ?: 3) }
     val start = LocalDate.parse(report.plan.weekStartDate)
     val end = LocalDate.parse(report.plan.weekEndDate)
     val formatter = DateTimeFormatter.ofPattern("d MMM", Locale("ru"))
