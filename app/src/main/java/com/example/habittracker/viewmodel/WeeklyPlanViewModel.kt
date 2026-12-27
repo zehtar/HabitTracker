@@ -204,8 +204,9 @@ class WeeklyPlanViewModel(
                     note = note,
                     loadRating = loadRating
                 )
-                val currentPlanId = _uiState.value.details?.plan?.id
-                currentPlanId?.let { repository.getPlanDetails(it) }
+                val currentMonday = LocalDate.now().with(DayOfWeek.MONDAY)
+                val currentPlan = repository.getOrCreateDraft(currentMonday)
+                repository.getPlanDetails(currentPlan.id)
             }.onSuccess { currentDetails ->
                 _uiState.value = _uiState.value.copy(
                     isApproving = false,
