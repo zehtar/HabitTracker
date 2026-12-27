@@ -27,4 +27,10 @@ interface CategoryPlanTargetDao {
 
     @Query("SELECT * FROM category_plan_targets WHERE categoryPlanId = :categoryPlanId ORDER BY targetType")
     fun observeForCategory(categoryPlanId: Int): Flow<List<CategoryPlanTargetEntity>>
+
+    @Query("SELECT * FROM category_plan_targets")
+    suspend fun getAllOnce(): List<CategoryPlanTargetEntity>
+
+    @Query("DELETE FROM category_plan_targets")
+    suspend fun deleteAll()
 }
