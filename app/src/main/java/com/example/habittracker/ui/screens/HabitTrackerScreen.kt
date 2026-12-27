@@ -13,6 +13,10 @@ import com.example.habittracker.ui.theme.HabitTrackerTheme
 import com.example.habittracker.ui.components.HabitCard
 import com.example.habittracker.ui.components.HabitFilterBar
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
+import com.example.habittracker.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
@@ -198,11 +202,32 @@ fun HabitTrackerScreen(
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
                         shape = heroShape
                     )
-                    .padding(start = 16.dp, top = 14.dp, bottom = 14.dp, end = 12.dp)
             ) {
-                // Правая часть оставлена свободной под фоновую иллюстрацию замка.
-                Row(
+                Image(
+                    painter = painterResource(id = R.drawable.castle_banner),
+                    contentDescription = null,
                     modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                    alpha = 0.88f
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                colorStops = arrayOf(
+                                    0.0f to androidx.compose.ui.graphics.Color(0xFF21182D),
+                                    0.42f to androidx.compose.ui.graphics.Color(0xE621182D),
+                                    0.72f to androidx.compose.ui.graphics.Color(0x7021182D),
+                                    1.0f to androidx.compose.ui.graphics.Color(0x1821182D)
+                                )
+                            )
+                        )
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(start = 16.dp, top = 14.dp, bottom = 14.dp, end = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(
