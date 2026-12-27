@@ -71,3 +71,56 @@ fun calculateWeeklyPlanProgress(targets: List<CategoryPlanTargetEntity>): Weekly
 
 fun calculateCategoryProgress(targets: List<CategoryPlanTargetEntity>): Int =
     calculateWeeklyPlanProgress(targets).averagePercent
+
+
+enum class WeeklyPlanTargetStatus {
+    EXCEEDED,
+    ACHIEVED,
+    PARTIAL,
+    MISSED
+}
+
+data class WeeklyPlanTargetOutcome(
+    val actualValue: Int,
+    val targetValue: Int,
+    val difference: Int,
+    val percent: Int,
+    val status: WeeklyPlanTargetStatus
+)
+
+data class WeeklyPlanOutcomeSummary(
+    val exceeded: Int,
+    val achieved: Int,
+    val partial: Int,
+    val missed: Int,
+    val total: Int
+)
+
+fun calculateTargetOutcome(target: CategoryPlanTargetEntity): WeeklyPlanTargetOutcome {
+    val actual = (target.actualValue ?: 0).coerceAtLeast(0)
+    val difference = actual - target.targetValue
+    val status = when {
+        difference > 0 -> WeeklyPlanTargetStatus.EXCEEDED
+        difference == 0 -> WeeklyPlanTargetStatus.ACHIEVED
+        actual > 0 -> WeeklyPlanTargetStatus.PARTIAL
+        else -> WeeklyPlanTargetStatus.MISSED
+    }
+    return WeeklyPlanTargetOutcome(
+        actualValue = actual,
+        targetValue = target.targetValue,
+        difference = difference,
+        percent = (actual * 100.0 / target.targetValue).roundToInt(),
+        status = status
+    )
+}
+
+fun summarizeTargetOutcomes(targets: List<CategoryPlanTargetEntity>): WeeklyPlanOutcomeSummary {
+    val outcomes = targets.map(::calculateTargetOutcome)
+    return WeeklyPlanOutcomeSummary(
+        exceeded = outcomes.count { it.status == WeeklyPlanTargetStatus.EXCEEDED },
+        achieved = outcomes.count { it.status == WeeklyPlanTargetStatus.ACHIEVED },
+        partial = outcomes.count { it.status == WeeklyPlanTargetStatus.PARTIAL },
+        missed = outcomes.count { it.status == WeeklyPlanTargetStatus.MISSED },
+        total = outcomes.size
+    )
+}

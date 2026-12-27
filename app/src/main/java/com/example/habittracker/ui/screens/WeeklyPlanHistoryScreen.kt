@@ -50,6 +50,9 @@ import com.example.habittracker.data.repository.WeeklyPlanEvaluationPreferences
 import com.example.habittracker.data.repository.WeeklyPlanThresholds
 import com.example.habittracker.data.repository.calculateWeeklyPlanProgress
 import com.example.habittracker.data.repository.calculateCategoryProgress
+import com.example.habittracker.data.repository.calculateTargetOutcome
+import com.example.habittracker.data.repository.summarizeTargetOutcomes
+import com.example.habittracker.data.repository.WeeklyPlanTargetStatus
 import com.example.habittracker.viewmodel.WeeklyPlanHistoryViewModel
 import com.example.habittracker.viewmodel.WeeklyPlanHistoryViewModelFactory
 import java.time.LocalDate
@@ -293,6 +296,11 @@ private fun ApprovedWeeklyPlanDialog(details: WeeklyPlanDetails, thresholds: Wee
                                 color = HistoryIndigo,
                                 style = MaterialTheme.typography.labelMedium
                             )
+                            Text(
+                                formatHistoryOutcomeSummary(summarizeTargetOutcomes(category.targets)),
+                                color = Color(0xFFAAA7C0),
+                                style = MaterialTheme.typography.labelSmall
+                            )
                         }
                         category.targets.forEach { target ->
                             val actual = target.actualValue ?: 0
@@ -307,10 +315,20 @@ private fun ApprovedWeeklyPlanDialog(details: WeeklyPlanDetails, thresholds: Wee
                                     )
                                 }
                                 HistoryProgressBar(percent.coerceIn(0, 100))
+                                val outcome = calculateTargetOutcome(target)
                                 Text(
                                     "$percent% выполнения",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (percent >= 100) HistoryGreen else Color(0xFFAAA7C0)
+                                )
+                                Text(
+                                    formatHistoryTargetDeviation(target.targetType, outcome.difference, target.unit, outcome.status),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = when (outcome.status) {
+                                        WeeklyPlanTargetStatus.EXCEEDED, WeeklyPlanTargetStatus.ACHIEVED -> HistoryGreen
+                                        WeeklyPlanTargetStatus.PARTIAL -> Color(0xFFE6BD79)
+                                        WeeklyPlanTargetStatus.MISSED -> Color(0xFFAAA7C0)
+                                    }
                                 )
                             }
                         }
@@ -334,6 +352,13 @@ private fun ApprovedWeeklyPlanDialog(details: WeeklyPlanDetails, thresholds: Wee
                         color = Color(0xFFAAA7C0),
                         style = MaterialTheme.typography.bodySmall
                     )
+                    if (overallProgress.targetCount > 0) {
+                        Text(
+                            formatHistoryOutcomeSummary(summarizeTargetOutcomes(details.categories.flatMap { it.targets })),
+                            color = Color(0xFFAAA7C0),
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
                     HorizontalDivider(color = Color(0xFF454252))
                     Text("Самооценка результата", fontWeight = FontWeight.SemiBold, color = Color(0xFFECEBFA))
                     Text(
@@ -362,6 +387,21 @@ private fun ApprovedWeeklyPlanDialog(details: WeeklyPlanDetails, thresholds: Wee
             TextButton(onClick = onDismiss) { Text("Закрыть") }
         }
     )
+}
+
+private fun formatHistoryOutcomeSummary(summary: com.example.habittracker.data.repository.WeeklyPlanOutcomeSummary): String =
+    "Перевыполнено: ${summary.exceeded} · достигнуто: ${summary.achieved} · частично: ${summary.partial} · не выполнено: ${summary.missed}"
+
+private fun formatHistoryTargetDeviation(
+    type: String,
+    difference: Int,
+    unit: String,
+    status: WeeklyPlanTargetStatus
+): String = when (status) {
+    WeeklyPlanTargetStatus.EXCEEDED -> "Превышение: +${formatTarget(type, difference, unit)}"
+    WeeklyPlanTargetStatus.ACHIEVED -> "Цель выполнена точно"
+    WeeklyPlanTargetStatus.PARTIAL -> "Недобор: ${formatTarget(type, -difference, unit)}"
+    WeeklyPlanTargetStatus.MISSED -> "Нет прогресса · недобор: ${formatTarget(type, -difference, unit)}"
 }
 
 @Composable
