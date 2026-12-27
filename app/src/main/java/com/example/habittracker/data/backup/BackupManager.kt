@@ -16,9 +16,8 @@ import com.example.habittracker.notification.HabitReminderScheduler
 import com.example.habittracker.widget.WidgetUpdater
 
 /**
- * Version 3 contains every Room table. Version 2 remains supported for
- * compatibility with backups created before reminders, pauses and plans
- * were included in backup files.
+ * Version 4 adds weekly-plan evaluation data. Version 3 contains every Room
+ * table, and version 2 remains supported for older backups without plans.
  */
 object BackupManager {
     private const val BACKUP_VERSION = 4
