@@ -247,7 +247,7 @@ fun WeeklyPlanScreen(onOpenHistory: () -> Unit) {
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text(uiState.error, color = MaterialTheme.colorScheme.error)
+                    Text(uiState.error.orEmpty(), color = MaterialTheme.colorScheme.error)
                     Spacer(Modifier.height(12.dp))
                     Button(onClick = { viewModel.loadPlan(force = true) }) { Text("Повторить") }
                 }
