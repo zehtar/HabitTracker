@@ -41,6 +41,12 @@ fun WeekSelector(
                 .padding(bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            WeekNavigationButton(
+                contentDescription = "Предыдущая неделя",
+                onClick = onPreviousWeek,
+                previous = true
+            )
+
             Text(
                 text = weekStart.month.getDisplayName(
                     TextStyle.FULL,
@@ -49,15 +55,10 @@ fun WeekSelector(
                 modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center
             )
 
-            WeekNavigationButton(
-                contentDescription = "Предыдущая неделя",
-                onClick = onPreviousWeek,
-                previous = true
-            )
-            Spacer(modifier = Modifier.width(6.dp))
             WeekNavigationButton(
                 contentDescription = "Следующая неделя",
                 onClick = onNextWeek,
@@ -92,14 +93,14 @@ private fun WeekNavigationButton(
     IconButton(
         onClick = onClick,
         modifier = Modifier
-            .size(34.dp)
+            .size(36.dp)
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
     ) {
         Icon(
             imageVector = if (previous) Icons.Default.ChevronLeft else Icons.Default.ChevronRight,
             contentDescription = contentDescription,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(21.dp),
             tint = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
