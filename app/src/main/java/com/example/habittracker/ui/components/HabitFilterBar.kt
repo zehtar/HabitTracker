@@ -3,6 +3,7 @@ package com.example.habittracker.ui.components
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.DropdownMenu
@@ -63,11 +64,11 @@ fun HabitFilterBar(
     )
 
     Column(
-        modifier = Modifier,
+        modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -93,7 +94,7 @@ private fun HabitFilterDropdown(
     var expanded by remember { mutableStateOf(false) }
     val selectedLabel = options.firstOrNull { it.first == value }?.second.orEmpty()
     val shortLabel = when (value) {
-        "ALL" -> when (options.firstOrNull()?.first) {
+        "ALL" -> when (options.getOrNull(1)?.first) {
             "NONE" -> "Категория"
             "MANDATORY" -> "Приоритет"
             "CHECK" -> "Тип"
