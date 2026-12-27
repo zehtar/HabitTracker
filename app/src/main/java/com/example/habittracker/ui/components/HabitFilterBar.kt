@@ -1,19 +1,22 @@
 package com.example.habittracker.ui.components
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -60,48 +63,22 @@ fun HabitFilterBar(
     )
 
     Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(0.dp)
+        modifier = Modifier,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            HabitFilterDropdown(
-                modifier = Modifier.weight(1f),
-                value = selectedCategory,
-                options = categories,
-                onSelected = onCategorySelected
-            )
-            HabitFilterDropdown(
-                modifier = Modifier.weight(1f),
-                value = selectedPriority,
-                options = priorities,
-                onSelected = onPrioritySelected
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
-        ) {
-            HabitFilterDropdown(
-                modifier = Modifier.weight(1f),
-                value = selectedType,
-                options = types,
-                onSelected = onTypeSelected
-            )
-            HabitFilterDropdown(
-                modifier = Modifier.weight(1f),
-                value = selectedStatus,
-                options = statuses,
-                onSelected = onStatusSelected
-            )
+            HabitFilterDropdown(selectedCategory, categories, onCategorySelected)
+            HabitFilterDropdown(selectedPriority, priorities, onPrioritySelected)
+            HabitFilterDropdown(selectedType, types, onTypeSelected)
+            HabitFilterDropdown(selectedStatus, statuses, onStatusSelected)
         }
         if (hasActiveFilters) {
             TextButton(onClick = onClear) {
-                Text("Сбросить фильтры")
+                Text("Сбросить фильтры", style = MaterialTheme.typography.labelMedium)
             }
         }
     }
@@ -109,28 +86,38 @@ fun HabitFilterBar(
 
 @Composable
 private fun HabitFilterDropdown(
-    modifier: Modifier,
     value: String,
     options: List<Pair<String, String>>,
     onSelected: (String) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
-    val label = options.firstOrNull { it.first == value }?.second.orEmpty()
-
-    androidx.compose.foundation.layout.Box(
-        modifier = modifier.fillMaxWidth()
-    ) {
-        TextButton(
-            onClick = { expanded = true },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(
-                text = label,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.labelLarge
-            )
+    val selectedLabel = options.firstOrNull { it.first == value }?.second.orEmpty()
+    val shortLabel = when (value) {
+        "ALL" -> when (options.firstOrNull()?.first) {
+            "NONE" -> "Категория"
+            "MANDATORY" -> "Приоритет"
+            "CHECK" -> "Тип"
+            else -> "Статус"
         }
+        "WORK_DEVELOPMENT" -> "Работа"
+        "PERSONAL_DEVELOPMENT" -> "Личное развитие"
+        "STRONG_SHORTAGE" -> selectedLabel
+        else -> selectedLabel
+    }
+
+    androidx.compose.foundation.layout.Box {
+        FilterChip(
+            selected = value != "ALL",
+            onClick = { expanded = true },
+            label = {
+                Text(
+                    shortLabel,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.labelMedium
+                )
+            }
+        )
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false }
