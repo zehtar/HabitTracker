@@ -17,4 +17,10 @@ interface CategoryPlanHabitDao {
 
     @Query("SELECT * FROM category_plan_habits WHERE categoryPlanId = :categoryPlanId ORDER BY habitName")
     fun observeForCategory(categoryPlanId: Int): Flow<List<CategoryPlanHabitEntity>>
+
+    @Query("SELECT * FROM category_plan_habits")
+    suspend fun getAllOnce(): List<CategoryPlanHabitEntity>
+
+    @Query("DELETE FROM category_plan_habits")
+    suspend fun deleteAll()
 }
