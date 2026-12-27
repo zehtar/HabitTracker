@@ -92,16 +92,13 @@ private fun WeekNavigationButton(
 ) {
     IconButton(
         onClick = onClick,
-        modifier = Modifier
-            .size(36.dp)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+        modifier = Modifier.size(36.dp)
     ) {
         Icon(
             imageVector = if (previous) Icons.Default.ChevronLeft else Icons.Default.ChevronRight,
             contentDescription = contentDescription,
-            modifier = Modifier.size(21.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant
+            modifier = Modifier.size(19.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.62f)
         )
     }
 }
