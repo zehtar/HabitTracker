@@ -19,7 +19,8 @@ import com.example.habittracker.widget.WidgetUpdater
  * were included in backup files.
  */
 object BackupManager {
-    private const val BACKUP_VERSION = 3
+    private const val BACKUP_VERSION = 4
+    private const val PLAN_BACKUP_VERSION = 3
     private const val LEGACY_BACKUP_VERSION = 2
     private val validHabitTypes = setOf("CHECK", "TIME", "COUNTER")
 
@@ -82,7 +83,7 @@ object BackupManager {
         }
 
         val version = root.optInt("version", -1)
-        if (version != BACKUP_VERSION && version != LEGACY_BACKUP_VERSION) {
+        if (version != BACKUP_VERSION && version != PLAN_BACKUP_VERSION && version != LEGACY_BACKUP_VERSION) {
             throw IllegalArgumentException("Неподдерживаемая версия backup-файла: " + version)
         }
 
@@ -96,7 +97,7 @@ object BackupManager {
             // Delete child tables first to respect Room foreign keys.
             // Legacy v2 backups do not contain weekly plans, so preserve those
             // historical snapshots instead of silently deleting them.
-            if (version == BACKUP_VERSION) {
+            if (version >= PLAN_BACKUP_VERSION) {
                 database.weeklyPlanEntryDao().deleteAll()
                 database.categoryPlanTargetDao().deleteAll()
                 database.categoryPlanHabitDao().deleteAll()
@@ -158,7 +159,7 @@ object BackupManager {
                 color = json.getLong("color"),
                 habitType = json.optString("habitType", "TIME"),
                 guideline = json.nullableString("guideline"),
-                category = if (version >= BACKUP_VERSION) json.nullableString("category") else null,
+                category = if (version >= PLAN_BACKUP_VERSION) json.nullableString("category") else null,
                 priority = if (version >= BACKUP_VERSION) json.optString("priority", "IMPORTANT") else "IMPORTANT",
                 streakResetDate = if (version >= BACKUP_VERSION) json.nullableString("streakResetDate") else null
             )
@@ -210,7 +211,8 @@ object BackupManager {
                     createdAt = json.getString("createdAt"),
                     status = json.getString("status"),
                     note = json.nullableString("note"),
-                    loadRating = json.nullableString("loadRating")
+                    loadRating = json.nullableString("loadRating"),
+                    selfAssessment = if (version >= BACKUP_VERSION && !json.isNull("selfAssessment")) json.getInt("selfAssessment") else null
                 )
             },
             categoryPlans = root.requiredArray("categoryPlans").mapObjects { json ->
@@ -330,6 +332,11 @@ object BackupManager {
             validDate(plan.weekEndDate)
             require(plan.weekEndDate >= plan.weekStartDate) { "Некорректный период недельного плана, ID " + plan.id }
         }
+        data.weeklyPlans.forEach { plan ->
+            require(plan.selfAssessment == null || plan.selfAssessment in 1..5) {
+                "Некорректная самооценка недели, ID " + plan.id
+            }
+        }
         require(data.weeklyPlans.map { it.weekStartDate }.distinct().size == data.weeklyPlans.size) {
             "Несколько недельных планов имеют одну дату начала"
         }
@@ -428,7 +435,7 @@ object BackupManager {
     private fun WeeklyPlanEntity.toJson() = JSONObject().apply {
         put("id", id); put("weekStartDate", weekStartDate); put("weekEndDate", weekEndDate)
         put("createdAt", createdAt); put("status", status); putNullable("note", note)
-        putNullable("loadRating", loadRating)
+        putNullable("loadRating", loadRating); put("selfAssessment", selfAssessment ?: JSONObject.NULL)
     }
 
     private fun CategoryPlanEntity.toJson() = JSONObject().apply {
