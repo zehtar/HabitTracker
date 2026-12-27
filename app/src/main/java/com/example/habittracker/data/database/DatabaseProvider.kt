@@ -27,8 +27,6 @@ object DatabaseProvider {
                     MIGRATION_7_8,
                     MIGRATION_8_9
                 )
-
-                .fallbackToDestructiveMigration()
                 .build()
 
             INSTANCE = instance
