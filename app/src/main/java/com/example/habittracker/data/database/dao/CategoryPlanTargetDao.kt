@@ -7,7 +7,6 @@ import androidx.room.Query
 import androidx.room.Update
 import com.example.habittracker.data.database.entity.CategoryPlanTargetEntity
 import kotlinx.coroutines.flow.Flow
-import com.example.habittracker.data.database.entity.CategoryPlanTargetEntity
 
 @Dao
 interface CategoryPlanTargetDao {
