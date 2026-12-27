@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -675,199 +676,321 @@ private fun WeeklyPlanReportDialog(
     val end = LocalDate.parse(report.plan.weekEndDate)
     val formatter = DateTimeFormatter.ofPattern("d MMM", Locale("ru"))
 
-    val progress = calculateWeeklyPlanProgress(report.categories.flatMap { it.targets })
-    val targetCount = progress.targetCount
-    val completedCount = progress.completedTargets
-    val overallPercent = progress.averagePercent
+    val targets = report.categories.flatMap { it.targets }
+    val progress = calculateWeeklyPlanProgress(targets)
+    val outcomes = summarizeTargetOutcomes(targets)
 
-    AlertDialog(
-        onDismissRequest = { if (!isApproving) onContinue() },
-        shape = RoundedCornerShape(26.dp),
-        title = {
-            Text(
-                if (isTestReport) "Прогресс текущей недели" else "Итоги прошлой недели",
-                fontWeight = FontWeight.Bold
-            )
-        },
-        text = {
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = { if (!isApproving) onContinue() }
+    ) {
+        androidx.compose.material3.Surface(
+            modifier = Modifier.fillMaxWidth().fillMaxHeight(0.92f),
+            shape = RoundedCornerShape(28.dp),
+            color = Color(0xFF211F2B),
+            tonalElevation = 8.dp
+        ) {
             Column(
-                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(13.dp)
+                modifier = Modifier.fillMaxWidth().padding(18.dp)
             ) {
-                Text("${start.format(formatter)} — ${end.format(formatter)}", color = Color(0xFFAAA7C0))
-                Card(
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = PlanPale)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Top
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier.size(58.dp).clip(CircleShape).background(Color(0xFF25232F)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("$overallPercent%", color = PlanIndigo, fontWeight = FontWeight.Bold)
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column {
-                            Text("Общий прогресс", fontWeight = FontWeight.Bold, color = Color(0xFFECEBFA))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            if (isTestReport) "Прогресс недели" else "Итоги недели",
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFFF1F0FA)
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "${start.format(formatter)} — ${end.format(formatter)}",
+                            color = Color(0xFFAAA7C0),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    TextButton(onClick = onContinue, enabled = !isApproving) {
+                        Text("Закрыть", color = PlanIndigo)
+                    }
+                }
+
+                Spacer(Modifier.height(14.dp))
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(Brush.linearGradient(listOf(Color(0xFF393451), Color(0xFF2C293C))))
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Общий результат", color = Color(0xFFCAC6E6), style = MaterialTheme.typography.labelLarge)
                             Text(
-                                if (targetCount == 0) "Цели пока не заданы" else "$completedCount из $targetCount целей достигнуто · ${thresholds.label(overallPercent)}",
-                                color = Color(0xFFAAA7C0),
-                                style = MaterialTheme.typography.bodySmall
+                                if (progress.targetCount == 0) "Нет заданных целей" else thresholds.label(progress.averagePercent),
+                                color = Color(0xFFECEBFA),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold
                             )
-                            if (targetCount > 0) {
+                        }
+                        Text(
+                            "${progress.averagePercent}%",
+                            color = PlanIndigo,
+                            style = MaterialTheme.typography.headlineLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    PlanProgressBar(progress.averagePercent.coerceIn(0, 100))
+                    if (progress.targetCount > 0) {
+                        Text(
+                            "${progress.completedTargets} из ${progress.targetCount} целей достигнуто",
+                            color = Color(0xFFD0CDE2),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Text(
+                            "Сверх цели: ${outcomes.exceeded}   Выполнено: ${outcomes.achieved}   Частично: ${outcomes.partial}   Без прогресса: ${outcomes.missed}",
+                            color = Color(0xFFAAA7C0),
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+
+                Column(
+                    modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    if (report.categories.isEmpty()) {
+                        Text("На этой неделе не было категорийных планов.", color = Color(0xFFAAA7C0))
+                    }
+
+                    report.categories.forEach { category ->
+                        val categoryPercent = calculateCategoryProgress(category.targets)
+                        val categoryOutcomes = summarizeTargetOutcomes(category.targets)
+                        Column(
+                            modifier = Modifier.fillMaxWidth()
+                                .clip(RoundedCornerShape(19.dp))
+                                .background(Color(0xFF2B2936))
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(11.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
-                                    formatOutcomeSummary(summarizeTargetOutcomes(report.categories.flatMap { it.targets })),
+                                    category.category.categoryName,
+                                    modifier = Modifier.weight(1f),
+                                    color = Color(0xFFECEBFA),
+                                    fontWeight = FontWeight.Bold,
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                                if (category.targets.isNotEmpty()) {
+                                    Text(
+                                        "$categoryPercent%",
+                                        color = PlanIndigo,
+                                        fontWeight = FontWeight.Bold,
+                                        style = MaterialTheme.typography.titleMedium
+                                    )
+                                }
+                            }
+                            if (category.targets.isEmpty()) {
+                                Text("Цели не были заданы", color = Color(0xFF9693AD), style = MaterialTheme.typography.bodySmall)
+                            } else {
+                                PlanProgressBar(categoryPercent.coerceIn(0, 100))
+                                Text(
+                                    "${thresholds.label(categoryPercent)} · сверх цели ${categoryOutcomes.exceeded} · выполнено ${categoryOutcomes.achieved} · частично ${categoryOutcomes.partial} · без прогресса ${categoryOutcomes.missed}",
                                     color = Color(0xFFAAA7C0),
                                     style = MaterialTheme.typography.labelSmall
                                 )
                             }
+
+                            category.targets.forEachIndexed { index, target ->
+                                val actual = target.actualValue ?: 0
+                                val percent = (actual * 100.0 / target.targetValue).roundToInt()
+                                val outcome = calculateTargetOutcome(target)
+                                val statusColor = when (outcome.status) {
+                                    WeeklyPlanTargetStatus.EXCEEDED, WeeklyPlanTargetStatus.ACHIEVED -> PlanGreen
+                                    WeeklyPlanTargetStatus.PARTIAL -> Color(0xFFE6BD79)
+                                    WeeklyPlanTargetStatus.MISSED -> Color(0xFFB77D86)
+                                }
+                                Column(
+                                    modifier = Modifier.fillMaxWidth()
+                                        .clip(RoundedCornerShape(13.dp))
+                                        .background(Color(0xFF23212D))
+                                        .padding(11.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            targetTypeLabel(target.targetType),
+                                            modifier = Modifier.weight(1f),
+                                            color = Color(0xFFB8B4CE),
+                                            style = MaterialTheme.typography.labelLarge
+                                        )
+                                        Text(
+                                            "${formatTarget(target.targetType, actual, target.unit)} / ${formatTarget(target.targetType, target.targetValue, target.unit)}",
+                                            color = Color(0xFFE0DDF4),
+                                            fontWeight = FontWeight.SemiBold,
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                    }
+                                    PlanProgressBar(percent.coerceIn(0, 100))
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            "$percent%",
+                                            color = statusColor,
+                                            fontWeight = FontWeight.Bold,
+                                            style = MaterialTheme.typography.labelMedium
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(
+                                            formatTargetDeviation(target.targetType, outcome.difference, target.unit, outcome.status),
+                                            color = statusColor,
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
-                }
 
-                if (report.categories.isEmpty()) {
-                    Text("На этой неделе не было категорийных планов.")
-                }
-
-                report.categories.forEach { category ->
-                    Column(
-                        modifier = Modifier.fillMaxWidth()
-                            .clip(RoundedCornerShape(17.dp))
-                            .background(Color(0xFF2B2936))
-                            .padding(13.dp),
-                        verticalArrangement = Arrangement.spacedBy(9.dp)
-                    ) {
-                        Text(category.category.categoryName, fontWeight = FontWeight.Bold, color = Color(0xFFECEBFA))
-                        if (category.targets.isEmpty()) {
-                            Text("Цели не были заданы", color = Color(0xFF9693AD))
-                        } else {
-                            val categoryPercent = calculateCategoryProgress(category.targets)
+                    if (!isTestReport) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth()
+                                .clip(RoundedCornerShape(19.dp))
+                                .background(Color(0xFF2B2936))
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text("Самооценка результата", color = Color(0xFFECEBFA), fontWeight = FontWeight.Bold)
                             Text(
-                                "Прогресс категории: $categoryPercent% · ${thresholds.label(categoryPercent)}",
-                                color = PlanIndigo,
-                                style = MaterialTheme.typography.labelMedium
-                            )
-                            val categoryOutcomes = summarizeTargetOutcomes(category.targets)
-                            Text(
-                                formatOutcomeSummary(categoryOutcomes),
+                                "Насколько вы довольны тем, что удалось выполнить?",
                                 color = Color(0xFFAAA7C0),
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                            ) {
+                                (1..5).forEach { value ->
+                                    val selected = selectedSelfAssessment == value
+                                    androidx.compose.material3.Surface(
+                                        modifier = Modifier.weight(1f),
+                                        onClick = { if (!isApproving) selectedSelfAssessment = value },
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = if (selected) PlanPale else Color(0xFF23212D)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier.padding(vertical = 11.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                value.toString(),
+                                                color = if (selected) PlanIndigo else Color(0xFFAAA7C0),
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            Text(
+                                "1 — совсем не доволен · 5 — полностью доволен",
+                                color = Color(0xFF9693AD),
                                 style = MaterialTheme.typography.labelSmall
                             )
                         }
-                        category.targets.forEach { target ->
-                            val actual = target.actualValue ?: 0
-                            val percent = (actual * 100.0 / target.targetValue).roundToInt()
-                            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(targetTypeLabel(target.targetType), modifier = Modifier.weight(1f), color = Color(0xFFB8B4CE))
-                                    Text(
-                                        "${formatTarget(target.targetType, actual, target.unit)} / ${formatTarget(target.targetType, target.targetValue, target.unit)}",
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Color(0xFFE0DDF4)
-                                    )
-                                }
-                                PlanProgressBar(percent.coerceIn(0, 100))
-                                val outcome = calculateTargetOutcome(target)
-                                Text(
-                                    "$percent% выполнения",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (percent >= 100) PlanGreen else Color(0xFFAAA7C0)
-                                )
-                                Text(
-                                    formatTargetDeviation(target.targetType, outcome.difference, target.unit, outcome.status),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = when (outcome.status) {
-                                        WeeklyPlanTargetStatus.EXCEEDED, WeeklyPlanTargetStatus.ACHIEVED -> PlanGreen
-                                        WeeklyPlanTargetStatus.PARTIAL -> Color(0xFFE6BD79)
-                                        WeeklyPlanTargetStatus.MISSED -> Color(0xFFAAA7C0)
-                                    }
-                                )
-                            }
-                        }
-                    }
-                }
 
-                if (!isTestReport) {
-                    Text("Как прошла неделя?", fontWeight = FontWeight.SemiBold)
-                    Text("Самооценка результата", fontWeight = FontWeight.SemiBold)
-                    Text("Насколько вы довольны тем, что удалось выполнить?", color = Color(0xFFAAA7C0), style = MaterialTheme.typography.bodySmall)
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        (1..5).forEach { value ->
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                androidx.compose.material3.RadioButton(
-                                    selected = selectedSelfAssessment == value,
-                                    onClick = { selectedSelfAssessment = value },
-                                    enabled = !isApproving
-                                )
-                                Text(value.toString(), color = if (selectedSelfAssessment == value) PlanIndigo else Color(0xFFAAA7C0))
+                        Column(
+                            modifier = Modifier.fillMaxWidth()
+                                .clip(RoundedCornerShape(19.dp))
+                                .background(Color(0xFF2B2936))
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text("Оценка нагрузки", color = Color(0xFFECEBFA), fontWeight = FontWeight.Bold)
+                            val ratings = listOf(
+                                "STRONG_SHORTAGE" to "Сильный недобор",
+                                "SHORTAGE" to "Недобор",
+                                "NORMAL" to "Нормально",
+                                "ABOVE_NORMAL" to "Выше нормы",
+                                "EXCESSIVE" to "Чрезмерная нагрузка"
+                            )
+                            ratings.forEach { (value, label) ->
+                                val selected = selectedRating == value
+                                Row(
+                                    modifier = Modifier.fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (selected) PlanPale else Color(0xFF23212D))
+                                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    androidx.compose.material3.RadioButton(
+                                        selected = selected,
+                                        onClick = { selectedRating = value },
+                                        enabled = !isApproving
+                                    )
+                                    Text(label, modifier = Modifier.weight(1f), color = Color(0xFFD0CDE2))
+                                }
                             }
                         }
-                    }
-                    Text(
-                        "1 — совсем не доволен · 5 — полностью доволен",
-                        color = Color(0xFFAAA7C0),
-                        style = MaterialTheme.typography.labelSmall
-                    )
-                    Text("Оценка нагрузки", fontWeight = FontWeight.SemiBold)
-                    val ratings = listOf(
-                        "STRONG_SHORTAGE" to "Сильный недобор",
-                        "SHORTAGE" to "Недобор",
-                        "NORMAL" to "Нормально",
-                        "ABOVE_NORMAL" to "Выше нормы",
-                        "EXCESSIVE" to "Чрезмерная нагрузка"
-                    )
-                    ratings.forEach { (value, label) ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                                .background(if (selectedRating == value) PlanPale else Color.Transparent)
-                                .padding(horizontal = 8.dp, vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically
+
+                        Column(
+                            modifier = Modifier.fillMaxWidth()
+                                .clip(RoundedCornerShape(19.dp))
+                                .background(Color(0xFF2B2936))
+                                .padding(14.dp)
                         ) {
-                            androidx.compose.material3.RadioButton(
-                                selected = selectedRating == value,
-                                onClick = { selectedRating = value },
+                            Text("Заметка", color = Color(0xFFECEBFA), fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.height(8.dp))
+                            OutlinedTextField(
+                                value = note,
+                                onValueChange = { note = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(15.dp),
+                                label = { Text("Комментарий за неделю (необязательно)") },
+                                minLines = 2,
+                                maxLines = 4,
                                 enabled = !isApproving
                             )
-                            Text(label, modifier = Modifier.weight(1f).padding(start = 4.dp))
                         }
                     }
-                    OutlinedTextField(
-                        value = note,
-                        onValueChange = { note = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(15.dp),
-                        label = { Text("Заметка за неделю (необязательно)") },
-                        minLines = 2,
-                        maxLines = 4,
-                        enabled = !isApproving
+                    Spacer(Modifier.height(4.dp))
+                }
+
+                Spacer(Modifier.height(12.dp))
+                HorizontalDivider(color = Color(0xFF393644))
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = {
+                        if (isTestReport) onContinue()
+                        else onApprove(note, selectedRating, selectedSelfAssessment)
+                    },
+                    enabled = !isApproving,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(15.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = PlanViolet)
+                ) {
+                    Text(
+                        when {
+                            isApproving -> "Обработка…"
+                            isTestReport -> "Закрыть отчёт"
+                            else -> "Утвердить и составить новый план"
+                        }
                     )
                 }
-            }
-        },
-        confirmButton = {
-            Button(
-                enabled = !isApproving,
-                shape = RoundedCornerShape(13.dp),
-                onClick = { if (isTestReport) onContinue() else onApprove(note, selectedRating, selectedSelfAssessment) }
-            ) {
-                Text(
-                    when {
-                        isApproving -> "Обработка…"
-                        isTestReport -> "Закрыть"
-                        else -> "Утвердить и составить новый план"
+                if (!isTestReport) {
+                    TextButton(
+                        onClick = onContinue,
+                        enabled = !isApproving,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Продолжить позже", color = Color(0xFFAAA7C0))
                     }
-                )
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onContinue, enabled = !isApproving) {
-                Text(if (isTestReport) "Закрыть" else "Продолжить позже")
+                }
             }
         }
-    )
+    }
 }
 
 private fun formatOutcomeSummary(summary: com.example.habittracker.data.repository.WeeklyPlanOutcomeSummary): String =
