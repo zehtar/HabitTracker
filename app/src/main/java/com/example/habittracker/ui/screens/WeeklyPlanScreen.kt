@@ -60,6 +60,7 @@ import com.example.habittracker.data.repository.WeeklyPlanCategoryDetails
 import com.example.habittracker.data.repository.WeeklyPlanTargetInput
 import com.example.habittracker.data.repository.WeeklyPlanEvaluationPreferences
 import com.example.habittracker.data.repository.WeeklyPlanThresholds
+import com.example.habittracker.data.repository.calculateWeeklyLoad
 import com.example.habittracker.data.repository.calculateWeeklyPlanProgress
 import com.example.habittracker.data.repository.calculateCategoryProgress
 import com.example.habittracker.data.repository.calculateTargetOutcome
@@ -666,11 +667,10 @@ private fun WeeklyPlanReportDialog(
     isApproving: Boolean,
     isTestReport: Boolean,
     onContinue: () -> Unit,
-    onApprove: (String?, String, Int) -> Unit,
+    onApprove: (String?, Int) -> Unit,
     thresholds: WeeklyPlanThresholds
 ) {
     var note by remember(report.plan.id) { mutableStateOf(report.plan.note.orEmpty()) }
-    var selectedRating by remember(report.plan.id) { mutableStateOf(report.plan.loadRating ?: "NORMAL") }
     var selectedSelfAssessment by remember(report.plan.id) { mutableStateOf(report.plan.selfAssessment ?: 3) }
     val start = LocalDate.parse(report.plan.weekStartDate)
     val end = LocalDate.parse(report.plan.weekEndDate)
@@ -855,6 +855,31 @@ private fun WeeklyPlanReportDialog(
                         }
                     }
 
+                    val load = calculateWeeklyLoad(targets)
+                    Column(
+                        modifier = Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(19.dp))
+                            .background(Color(0xFF2B2936))
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text("Нагрузка относительно плана", color = Color(0xFFECEBFA), fontWeight = FontWeight.Bold)
+                        Text(
+                            load?.let { "${it.percent}% · ${loadRatingLabel(it.rating)}" }
+                                ?: "Нет оценки · цели не заданы",
+                            color = Color(0xFFECEBFA),
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(
+                            "Среднее по всем целям с учётом перевыполнения. У каждой цели одинаковый вес. Результат округляется до целого процента.",
+                            color = Color(0xFFD0CDE2), style = MaterialTheme.typography.bodySmall
+                        )
+                        Text(
+                            "Менее 50% — сильный недобор\n50–79% — недобор\n80–120% — нормально\n121–149% — выше нормы\nОт 150% — чрезмерная нагрузка",
+                            color = Color(0xFFD0CDE2), style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+
                     if (!isTestReport) {
                         Column(
                             modifier = Modifier.fillMaxWidth()
@@ -905,40 +930,6 @@ private fun WeeklyPlanReportDialog(
                             modifier = Modifier.fillMaxWidth()
                                 .clip(RoundedCornerShape(19.dp))
                                 .background(Color(0xFF2B2936))
-                                .padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text("Оценка нагрузки", color = Color(0xFFECEBFA), fontWeight = FontWeight.Bold)
-                            val ratings = listOf(
-                                "STRONG_SHORTAGE" to "Сильный недобор",
-                                "SHORTAGE" to "Недобор",
-                                "NORMAL" to "Нормально",
-                                "ABOVE_NORMAL" to "Выше нормы",
-                                "EXCESSIVE" to "Чрезмерная нагрузка"
-                            )
-                            ratings.forEach { (value, label) ->
-                                val selected = selectedRating == value
-                                Row(
-                                    modifier = Modifier.fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(if (selected) PlanPale else Color(0xFF23212D))
-                                        .padding(horizontal = 8.dp, vertical = 2.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    androidx.compose.material3.RadioButton(
-                                        selected = selected,
-                                        onClick = { selectedRating = value },
-                                        enabled = !isApproving
-                                    )
-                                    Text(label, modifier = Modifier.weight(1f), color = Color(0xFFD0CDE2))
-                                }
-                            }
-                        }
-
-                        Column(
-                            modifier = Modifier.fillMaxWidth()
-                                .clip(RoundedCornerShape(19.dp))
-                                .background(Color(0xFF2B2936))
                                 .padding(14.dp)
                         ) {
                             Text("Заметка", color = Color(0xFFECEBFA), fontWeight = FontWeight.Bold)
@@ -964,7 +955,7 @@ private fun WeeklyPlanReportDialog(
                 Button(
                     onClick = {
                         if (isTestReport) onContinue()
-                        else onApprove(note, selectedRating, selectedSelfAssessment)
+                        else onApprove(note, selectedSelfAssessment)
                     },
                     enabled = !isApproving,
                     modifier = Modifier.fillMaxWidth(),

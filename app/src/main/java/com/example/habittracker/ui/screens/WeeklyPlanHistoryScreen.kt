@@ -436,7 +436,7 @@ private fun formatTarget(type: String, value: Int, unit: String): String = when 
     else -> "$value $unit"
 }
 
-private fun loadRatingLabel(rating: String): String = when (rating) {
+internal fun loadRatingLabel(rating: String): String = when (rating) {
     "STRONG_SHORTAGE" -> "Сильный недобор"
     "SHORTAGE" -> "Недобор"
     "NORMAL" -> "Нормально"

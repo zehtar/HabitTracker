@@ -124,3 +124,21 @@ fun summarizeTargetOutcomes(targets: List<CategoryPlanTargetEntity>): WeeklyPlan
         total = outcomes.size
     )
 }
+
+data class WeeklyLoad(val percent: Int, val rating: String)
+
+fun calculateWeeklyLoad(targets: List<CategoryPlanTargetEntity>): WeeklyLoad? {
+    if (targets.isEmpty()) return null
+    val percent = targets.map { target ->
+        require(target.targetValue > 0)
+        (target.actualValue ?: 0).coerceAtLeast(0) * 100.0 / target.targetValue
+    }.average().roundToInt()
+    val rating = when {
+        percent < 50 -> "STRONG_SHORTAGE"
+        percent < 80 -> "SHORTAGE"
+        percent <= 120 -> "NORMAL"
+        percent < 150 -> "ABOVE_NORMAL"
+        else -> "EXCESSIVE"
+    }
+    return WeeklyLoad(percent, rating)
+}
