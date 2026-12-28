@@ -187,6 +187,7 @@ fun HabitCard(
                     StatusIndicator(
                         completed = completed,
                         isPaused = habit.isPaused,
+                        isArchived = habit.isArchived,
                         color = Color(habit.color),
                         modifier = Modifier.padding(start = 24.dp)
                     )
@@ -275,6 +276,7 @@ private fun priorityColor(priority: String): Color {
 private fun StatusIndicator(
     completed: Boolean,
     isPaused: Boolean,
+    isArchived: Boolean,
     color: Color,
     modifier: Modifier = Modifier
 ) {
@@ -292,6 +294,7 @@ private fun StatusIndicator(
     ) {
         Text(
             text = when {
+                isArchived -> "▤"
                 isPaused -> "Ⅱ"
                 completed -> "⬤"
                 else -> "◯"
@@ -311,6 +314,7 @@ private fun StatusIndicator(
 
         Text(
             text = when {
+                isArchived -> "В архиве"
                 isPaused -> "На паузе"
                 completed -> "Выполнено"
                 else -> "Не выполнено"

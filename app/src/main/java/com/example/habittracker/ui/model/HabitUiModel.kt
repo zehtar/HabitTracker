@@ -13,5 +13,6 @@ data class HabitUiModel(
     val count: Int = 0,
     val category: String? = null,
     val priority: String = "IMPORTANT",
-    val isPaused: Boolean = false
+    val isPaused: Boolean = false,
+    val isArchived: Boolean = false
 )

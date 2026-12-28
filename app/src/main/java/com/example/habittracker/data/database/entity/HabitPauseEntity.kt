@@ -20,7 +20,11 @@ data class HabitPauseEntity(
     // Первый день паузы, включительно.
     val startDate: String,
 
-    // Последний день паузы, включительно.
-    // null означает бессрочную паузу.
-    val endDate: String? = null
+    // Ordinary pauses include endDate. For archives it is the first day back.
+    val endDate: String? = null,
+    @androidx.room.ColumnInfo(defaultValue = "0")
+    val isArchive: Boolean = false,
+    // Preserve the record set before archiving, even when restored the same day.
+    @androidx.room.ColumnInfo(defaultValue = "0")
+    val completedAtStart: Boolean = false
 )

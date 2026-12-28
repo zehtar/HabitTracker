@@ -2,6 +2,7 @@ package com.example.habittracker.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.habittracker.data.database.entity.WeeklyPlanEntity
 import com.example.habittracker.data.repository.WeeklyPlanCategoryDetails
 import com.example.habittracker.data.repository.WeeklyPlanDetails
 import com.example.habittracker.data.repository.WeeklyPlanRepository
@@ -17,9 +18,9 @@ data class WeeklyPlanUiState(
     val isSaving: Boolean = false,
     val isApproving: Boolean = false,
     val details: WeeklyPlanDetails? = null,
-    val pendingReport: WeeklyPlanDetails? = null,
-    val isReportVisible: Boolean = false,
-    val isTestReport: Boolean = false,
+    val unfinished: List<WeeklyPlanEntity> = emptyList(),
+    val report: WeeklyPlanDetails? = null,
+    val preview: Boolean = false,
     val error: String? = null
 )
 
@@ -30,28 +31,31 @@ class WeeklyPlanViewModel(
     private val _uiState = MutableStateFlow(WeeklyPlanUiState())
     val uiState = _uiState.asStateFlow()
 
-    private var hasLoaded = false
+    private var loadedMonday: LocalDate? = null
 
     fun loadPlan(force: Boolean = false) {
-        if (hasLoaded && !force) return
+        val monday = LocalDate.now().with(DayOfWeek.MONDAY)
+        if (!force && loadedMonday == monday) return
+        val changedWeek = loadedMonday != null && loadedMonday != monday
 
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(isLoading = true, error = null)
+            _uiState.value = if (changedWeek) WeeklyPlanUiState()
+                else _uiState.value.copy(isLoading = true, error = null)
 
             runCatching {
-                val monday = LocalDate.now().with(DayOfWeek.MONDAY)
                 val plan = repository.getPlanForWeek(monday)
                 val details = plan?.let { repository.getPlanDetails(it.id) }
-                val pendingReport = repository.getPendingPreviousWeekReport()
-                Pair(details, pendingReport)
-            }.onSuccess { (details, pendingReport) ->
-                hasLoaded = true
+                val unfinished = repository.getPendingWeeks(monday)
+                val report = unfinished.firstOrNull()?.let { repository.getPlanReport(it.id) }
+                Triple(details, unfinished, report)
+            }.onSuccess { (details, unfinished, report) ->
+                loadedMonday = monday
                 _uiState.value = _uiState.value.copy(
                     isLoading = false,
                     details = details,
-                    pendingReport = pendingReport,
-                    isReportVisible = pendingReport != null,
-                    isTestReport = false,
+                    unfinished = unfinished,
+                    report = report,
+                    preview = false,
                     error = null
                 )
             }.onFailure { error ->
@@ -64,7 +68,8 @@ class WeeklyPlanViewModel(
     }
 
     fun createPlan() {
-        if (_uiState.value.isSaving || _uiState.value.details != null) return
+        val current = _uiState.value
+        if (current.isSaving || current.details?.categories?.isNotEmpty() == true) return
 
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isSaving = true, error = null)
@@ -145,55 +150,38 @@ class WeeklyPlanViewModel(
     }
 
     fun dismissReport() {
-        _uiState.value = _uiState.value.copy(isReportVisible = false)
+        _uiState.value = _uiState.value.copy(report = null, preview = false)
     }
 
-    fun finishTestWeek() {
-        val currentPlan = _uiState.value.details ?: return
-        if (currentPlan.plan.status != WeeklyPlanRepository.DRAFT_STATUS) return
+    fun previewWeek() {
+        val current = _uiState.value.details ?: return
+        openReport(current.plan, preview = true)
+    }
 
+    fun openUnfinished(plan: WeeklyPlanEntity) {
+        if (plan in _uiState.value.unfinished) openReport(plan, preview = false)
+    }
+
+    private fun openReport(plan: WeeklyPlanEntity, preview: Boolean) {
+        val current = _uiState.value
+        if (current.isSaving || current.isApproving || plan.status != WeeklyPlanRepository.DRAFT_STATUS) return
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isApproving = true, error = null)
             runCatching {
-                repository.getPlanReport(currentPlan.plan.id)
-                    ?: throw IllegalStateException("Не удалось сформировать тестовый отчёт")
+                repository.getPlanReport(plan.id)?.takeIf { it.plan.status == WeeklyPlanRepository.DRAFT_STATUS }
+                    ?: error("Черновик больше недоступен")
             }.onSuccess { report ->
-                _uiState.value = _uiState.value.copy(
-                    isApproving = false,
-                    pendingReport = report,
-                    isReportVisible = true,
-                    isTestReport = true
-                )
+                _uiState.value = _uiState.value.copy(isApproving = false, report = report, preview = preview)
             }.onFailure { error ->
-                _uiState.value = _uiState.value.copy(
-                    isApproving = false,
-                    error = error.message ?: "Не удалось сформировать тестовый отчёт"
-                )
+                _uiState.value = _uiState.value.copy(isApproving = false, error = error.message)
             }
         }
     }
 
-    fun finishTestReport() {
-        _uiState.value = _uiState.value.copy(
-            isReportVisible = false,
-            pendingReport = null,
-            isTestReport = false
-        )
-    }
-
-    fun showReportAgain() {
-        if (_uiState.value.pendingReport != null) {
-            _uiState.value = _uiState.value.copy(isReportVisible = true)
-        }
-    }
-
     fun approveReport(note: String?, selfAssessment: Int) {
-        if (_uiState.value.isTestReport) {
-            finishTestReport()
-            return
-        }
-        val report = _uiState.value.pendingReport ?: return
-        if (_uiState.value.isApproving) return
+        val state = _uiState.value
+        val report = state.report ?: return
+        if (state.preview || state.isApproving || report.plan !in state.unfinished) return
 
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isApproving = true, error = null)
@@ -204,17 +192,15 @@ class WeeklyPlanViewModel(
                     note = note,
                     selfAssessment = selfAssessment
                 )
-                val currentMonday = LocalDate.now().with(DayOfWeek.MONDAY)
-                val currentPlan = repository.getOrCreateDraft(currentMonday)
-                repository.getPlanDetails(currentPlan.id)
-            }.onSuccess { currentDetails ->
+            }.onSuccess {
                 _uiState.value = _uiState.value.copy(
                     isApproving = false,
-                    details = currentDetails ?: _uiState.value.details,
-                    pendingReport = null,
-                    isReportVisible = false,
+                    unfinished = _uiState.value.unfinished.filterNot { it.id == report.plan.id },
+                    report = null,
                     error = null
                 )
+                // A failure to create this week's draft must not invite a second approval.
+                if (_uiState.value.details == null) createPlan()
             }.onFailure { error ->
                 _uiState.value = _uiState.value.copy(
                     isApproving = false,

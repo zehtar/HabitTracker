@@ -6,6 +6,7 @@ import com.example.habittracker.data.database.entity.CategoryPlanEntity
 import com.example.habittracker.data.database.entity.CategoryPlanHabitEntity
 import com.example.habittracker.data.database.entity.CategoryPlanTargetEntity
 import com.example.habittracker.data.database.entity.WeeklyPlanEntity
+import com.example.habittracker.data.database.entity.WeeklyPlanEntryEntity
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.DayOfWeek
@@ -27,10 +28,6 @@ data class WeeklyPlanDetails(
     val plan: WeeklyPlanEntity,
     val categories: List<WeeklyPlanCategoryDetails>,
     val uncategorizedHabitCount: Int
-)
-
-data class WeeklyPlanReportDetails(
-    val details: WeeklyPlanDetails
 )
 
 class WeeklyPlanRepository(
@@ -73,11 +70,14 @@ class WeeklyPlanRepository(
             val weekStartString = weekStart.toString()
             val existing = weeklyPlanDao.getByWeekStart(weekStartString)
             if (existing != null) {
-                snapshotExistingEntries(existing)
+                if (existing.status == DRAFT_STATUS && weekStart == LocalDate.now().with(DayOfWeek.MONDAY)
+                    && categoryPlanDao.getForWeek(existing.id).isEmpty()
+                ) {
+                    populateDraft(existing)
+                }
                 return@withTransaction existing
             }
 
-            val habits = habitDao.getAllHabitsOnce()
             val plan = WeeklyPlanEntity(
                 weekStartDate = weekStartString,
                 weekEndDate = weekStart.plusDays(6).toString(),
@@ -85,47 +85,53 @@ class WeeklyPlanRepository(
             )
             val planId = weeklyPlanDao.insert(plan).toInt()
             val createdPlan = plan.copy(id = planId)
-
-            val categorizedHabits = habits.filter { !it.category.isNullOrBlank() }
-            val groupedHabits = categorizedHabits.groupBy { it.category!! }
-
-            groupedHabits.forEach { (categoryKey, categoryHabits) ->
-                val categoryId = categoryPlanDao.insert(
-                    CategoryPlanEntity(
-                        weeklyPlanId = planId,
-                        categoryKey = categoryKey,
-                        categoryName = categoryNames[categoryKey] ?: categoryKey
-                    )
-                ).toInt()
-
-                categoryPlanHabitDao.insertAll(
-                    categoryHabits.map { habit ->
-                        CategoryPlanHabitEntity(
-                            categoryPlanId = categoryId,
-                            habitId = habit.id,
-                            habitName = habit.name,
-                            habitType = habit.habitType.uppercase()
-                        )
-                    }
-                )
-            }
-
-            snapshotExistingEntries(createdPlan)
+            populateDraft(createdPlan)
             createdPlan
         }
     }
 
-    private suspend fun snapshotExistingEntries(plan: WeeklyPlanEntity) {
+    private suspend fun populateDraft(plan: WeeklyPlanEntity) {
+        check(plan.status == DRAFT_STATUS)
+        val planId = plan.id
+        val archived = database.habitPauseDao().archivedIds()
+        val habits = habitDao.getAllHabitsOnce().filterNot { it.id in archived }
+        val categorizedHabits = habits.filter { !it.category.isNullOrBlank() }
+        val groupedHabits = categorizedHabits.groupBy { it.category!! }
+
+        groupedHabits.forEach { (categoryKey, categoryHabits) ->
+            val categoryId = categoryPlanDao.insert(
+                CategoryPlanEntity(
+                    weeklyPlanId = planId,
+                    categoryKey = categoryKey,
+                    categoryName = categoryNames[categoryKey] ?: categoryKey
+                )
+            ).toInt()
+
+            categoryPlanHabitDao.insertAll(
+                categoryHabits.map { habit ->
+                    CategoryPlanHabitEntity(
+                        categoryPlanId = categoryId,
+                        habitId = habit.id,
+                        habitName = habit.name,
+                        habitType = habit.habitType.uppercase()
+                    )
+                }
+            )
+        }
+        val entries = readDailyEntries(plan)
+        if (entries.isNotEmpty()) weeklyPlanEntryDao.upsertEntries(entries)
+    }
+
+    private suspend fun readDailyEntries(plan: WeeklyPlanEntity): List<WeeklyPlanEntryEntity> {
         val startDate = plan.weekStartDate
         val endDate = plan.weekEndDate
-        val snapshots = mutableListOf<com.example.habittracker.data.database.entity.WeeklyPlanEntryEntity>()
-
+        val snapshots = mutableListOf<WeeklyPlanEntryEntity>()
         categoryPlanDao.getForWeek(plan.id).forEach { category ->
             categoryPlanHabitDao.getForCategory(category.id).forEach { habitSnapshot ->
                 habitEntryDao.getEntriesForHabit(habitSnapshot.habitId)
                     .filter { it.date >= startDate && it.date <= endDate }
                     .forEach { entry ->
-                        snapshots += com.example.habittracker.data.database.entity.WeeklyPlanEntryEntity(
+                        snapshots += WeeklyPlanEntryEntity(
                             weeklyPlanId = plan.id,
                             habitId = habitSnapshot.habitId,
                             date = entry.date,
@@ -138,57 +144,21 @@ class WeeklyPlanRepository(
             }
         }
 
-        if (snapshots.isNotEmpty()) {
-            weeklyPlanEntryDao.upsertEntries(snapshots)
-        }
+        return snapshots
     }
 
     fun observeApprovedPlans(): Flow<List<WeeklyPlanEntity>> =
         weeklyPlanDao.observeByStatus(APPROVED_STATUS)
 
-    suspend fun getApprovedPlanDetails(weeklyPlanId: Int): WeeklyPlanDetails? {
-        val plan = weeklyPlanDao.getById(weeklyPlanId) ?: return null
-        if (plan.status != APPROVED_STATUS) return null
-        return getPlanDetails(weeklyPlanId)
+    suspend fun getApprovedPlanDetails(weeklyPlanId: Int): WeeklyPlanDetails? =
+        getPlanDetails(weeklyPlanId)?.takeIf { it.plan.status == APPROVED_STATUS }
+
+    suspend fun getPlanDetails(weeklyPlanId: Int): WeeklyPlanDetails? = database.withTransaction {
+        weeklyPlanDao.getById(weeklyPlanId)?.let { readDetails(it) }
     }
 
-    suspend fun getPlanDetails(weeklyPlanId: Int): WeeklyPlanDetails? {
-        val plan = weeklyPlanDao.getById(weeklyPlanId) ?: return null
-
-        // A draft may have been created before habits received their categories.
-        // Repair only an empty draft for the current week; historical snapshots stay immutable.
-        if (
-            plan.status == DRAFT_STATUS &&
-            plan.weekStartDate == LocalDate.now().with(DayOfWeek.MONDAY).toString()
-        ) {
-            database.withTransaction {
-                if (categoryPlanDao.getForWeek(weeklyPlanId).isEmpty()) {
-                    val categorizedHabits = habitDao.getAllHabitsOnce()
-                        .filter { !it.category.isNullOrBlank() }
-                    categorizedHabits.groupBy { it.category!! }.forEach { (categoryKey, categoryHabits) ->
-                        val categoryId = categoryPlanDao.insert(
-                            CategoryPlanEntity(
-                                weeklyPlanId = weeklyPlanId,
-                                categoryKey = categoryKey,
-                                categoryName = categoryNames[categoryKey] ?: categoryKey
-                            )
-                        ).toInt()
-
-                        categoryPlanHabitDao.insertAll(
-                            categoryHabits.map { habit ->
-                                CategoryPlanHabitEntity(
-                                    categoryPlanId = categoryId,
-                                    habitId = habit.id,
-                                    habitName = habit.name,
-                                    habitType = habit.habitType.uppercase()
-                                )
-                            }
-                        )
-                    }
-                }
-            }
-        }
-
+    private suspend fun readDetails(plan: WeeklyPlanEntity): WeeklyPlanDetails {
+        val weeklyPlanId = plan.id
         val categories = categoryPlanDao.getForWeek(weeklyPlanId).map { category ->
             WeeklyPlanCategoryDetails(
                 category = category,
@@ -197,8 +167,10 @@ class WeeklyPlanRepository(
             )
         }
 
-        val uncategorizedCount = habitDao.getAllHabitsOnce()
-            .count { it.category.isNullOrBlank() }
+        val uncategorizedCount = if (plan.status == DRAFT_STATUS) {
+            val archived = database.habitPauseDao().archivedIds()
+            habitDao.getAllHabitsOnce().count { it.id !in archived && it.category.isNullOrBlank() }
+        } else 0
 
         return WeeklyPlanDetails(
             plan = plan,
@@ -227,6 +199,8 @@ class WeeklyPlanRepository(
         }
 
         database.withTransaction {
+            val owner = weeklyPlanDao.getForCategory(categoryPlanId)
+            require(owner?.status == DRAFT_STATUS) { "Цели утверждённого плана нельзя менять" }
             categoryPlanTargetDao.deleteForCategory(categoryPlanId)
             if (targets.isNotEmpty()) {
                 categoryPlanTargetDao.insertAll(
@@ -243,60 +217,16 @@ class WeeklyPlanRepository(
         }
     }
 
-    suspend fun getPendingPreviousWeek(today: LocalDate = LocalDate.now()): WeeklyPlanEntity? {
-        val currentMonday = today.with(DayOfWeek.MONDAY)
-        val previousMonday = currentMonday.minusWeeks(1)
-        return weeklyPlanDao.getByWeekStart(previousMonday.toString())
-            ?.takeIf { it.status == DRAFT_STATUS }
+    suspend fun getPendingWeeks(today: LocalDate = LocalDate.now()) =
+        pendingWeeks(weeklyPlanDao.getAllOnce(), today)
+
+    suspend fun getPlanReport(weeklyPlanId: Int): WeeklyPlanDetails? = database.withTransaction {
+        val plan = weeklyPlanDao.getById(weeklyPlanId) ?: return@withTransaction null
+        val details = readDetails(plan)
+        if (plan.status == APPROVED_STATUS) details
+        else details.evaluateWeek(weeklyPlanEntryDao.getForPlan(plan.id), readDailyEntries(plan))
     }
 
-    suspend fun getPendingPreviousWeekReport(
-        today: LocalDate = LocalDate.now()
-    ): WeeklyPlanDetails? {
-        val plan = getPendingPreviousWeek(today) ?: return null
-        return getPlanReport(plan.id)
-    }
-
-    suspend fun getPlanReport(weeklyPlanId: Int): WeeklyPlanDetails? {
-        val plan = weeklyPlanDao.getById(weeklyPlanId) ?: return null
-        snapshotExistingEntries(plan)
-        val details = getPlanDetails(plan.id) ?: return null
-        val entries = weeklyPlanEntryDao.getForPlan(plan.id)
-
-        val categoriesWithActuals = details.categories.map { category ->
-            val habitIdsByType = category.habits
-                .groupBy { it.habitType.uppercase() }
-                .mapValues { (_, habits) -> habits.map { it.habitId }.toSet() }
-
-            val targetsWithActuals = category.targets.map { target ->
-                val habitIds = habitIdsByType[target.targetType.uppercase()].orEmpty()
-                val actual = entries.asSequence()
-                    .filter { entry ->
-                        entry.habitId in habitIds &&
-                            entry.date >= plan.weekStartDate &&
-                            entry.date <= plan.weekEndDate &&
-                            entry.habitType.equals(target.targetType, ignoreCase = true)
-                    }
-                    .sumOf { entry ->
-                        when (target.targetType.uppercase()) {
-                            "TIME" -> entry.minutesSpent.coerceAtLeast(0)
-                            "CHECK" -> if (entry.completed) 1 else 0
-                            "COUNTER" -> entry.count.coerceAtLeast(0)
-                            else -> 0
-                        }
-                    }
-                target.copy(actualValue = actual)
-            }
-            category.copy(targets = targetsWithActuals)
-        }
-
-        return details.copy(categories = categoriesWithActuals)
-    }
-
-    /**
-     * Calculates and stores actual values, then freezes the plan as approved.
-     * TIME = total minutes, CHECK = completed entries, COUNTER = total count.
-     */
     /** Reopens the current week's approved plan for editing. Previous weeks remain immutable. */
     suspend fun reopenPlanAsDraft(weeklyPlanId: Int, today: LocalDate = LocalDate.now()) {
         database.withTransaction {
@@ -340,49 +270,12 @@ class WeeklyPlanRepository(
         database.withTransaction {
             val plan = weeklyPlanDao.getById(weeklyPlanId)
                 ?: throw IllegalArgumentException("План не найден")
-            require(plan.status == DRAFT_STATUS) {
-                "Можно утвердить только черновик плана"
-            }
-            require(LocalDate.parse(plan.weekEndDate).isBefore(today) ||
-                    LocalDate.parse(plan.weekEndDate) == today) {
-                "Нельзя утвердить неделю до её завершения"
-            }
-
-            snapshotExistingEntries(plan)
-            val startDate = plan.weekStartDate
-            val endDate = plan.weekEndDate
-            val planEntries = weeklyPlanEntryDao.getForPlan(weeklyPlanId)
-            val evaluatedTargets = mutableListOf<CategoryPlanTargetEntity>()
-
-            categoryPlanDao.getForWeek(weeklyPlanId).forEach { category ->
-                val snapshots = categoryPlanHabitDao.getForCategory(category.id)
-                val habitIdsByType = snapshots
-                    .groupBy { it.habitType.uppercase() }
-                    .mapValues { (_, habits) -> habits.map { it.habitId }.toSet() }
-
-                categoryPlanTargetDao.getForCategory(category.id).forEach { target ->
-                    val habitIds = habitIdsByType[target.targetType.uppercase()].orEmpty()
-                    val actual = planEntries.asSequence()
-                        .filter { entry ->
-                            entry.habitId in habitIds &&
-                                entry.date >= startDate &&
-                                entry.date <= endDate &&
-                                entry.habitType.equals(target.targetType, ignoreCase = true)
-                        }
-                        .sumOf { entry ->
-                            when (target.targetType.uppercase()) {
-                                "TIME" -> entry.minutesSpent.coerceAtLeast(0)
-                                "CHECK" -> if (entry.completed) 1 else 0
-                                "COUNTER" -> entry.count.coerceAtLeast(0)
-                                else -> 0
-                            }
-                        }
-
-                    val evaluated = target.copy(actualValue = actual)
-                    categoryPlanTargetDao.update(evaluated)
-                    evaluatedTargets.add(evaluated)
-                }
-            }
+            plan.requireApprovable(today)
+            val daily = readDailyEntries(plan)
+            val report = readDetails(plan).evaluateWeek(weeklyPlanEntryDao.getForPlan(plan.id), daily)
+            val evaluatedTargets = report.categories.flatMap { it.targets }
+            if (daily.isNotEmpty()) weeklyPlanEntryDao.upsertEntries(daily)
+            evaluatedTargets.forEach { categoryPlanTargetDao.update(it) }
 
             weeklyPlanDao.update(
                 plan.copy(

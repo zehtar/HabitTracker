@@ -92,7 +92,11 @@ class HabitReminderService : Service() {
                     habit?.name
                         ?: "Неизвестная привычка"
 
-                while (isActive) {
+            while (isActive) {
+                if (database.habitPauseDao().isArchived(habitId)) {
+                    stopSelf()
+                    return@launch
+                }
 
                     HabitNotificationManager.showReminderNotification(
                         context = this@HabitReminderService,

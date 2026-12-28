@@ -61,9 +61,10 @@ fun HabitFilterBar(
         "COUNTER" to "Количество"
     )
     val statuses = listOf(
-        "ALL" to "Любой статус",
+        "ALL" to "Без архива",
         "ACTIVE" to "Активные",
-        "PAUSED" to "На паузе"
+        "PAUSED" to "На паузе",
+        "ARCHIVED" to "Архив"
     )
 
     Column(
@@ -75,7 +76,7 @@ fun HabitFilterBar(
                 modifier = Modifier
                     .widthIn(min = maxWidth)
                     .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.Center,
+                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 HabitFilterDropdown(selectedCategory, categories, onCategorySelected)

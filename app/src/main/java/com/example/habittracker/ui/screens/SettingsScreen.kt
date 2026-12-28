@@ -47,13 +47,8 @@ fun SettingsScreen(
         mutableStateOf(false)
     }
 
-    var showImportDialog by remember {
-        mutableStateOf(false)
-    }
-
-    var pendingImportUri by remember {
-        mutableStateOf<android.net.Uri?>(null)
-    }
+    var pendingImport by remember { mutableStateOf<BackupManager.PreparedImport?>(null) }
+    var importProgress by remember { mutableStateOf<String?>(null) }
 
     val exportLauncher =
         rememberLauncherForActivityResult(
@@ -98,8 +93,16 @@ fun SettingsScreen(
 
             if (uri != null) {
 
-                pendingImportUri = uri
-                showImportDialog = true
+                importProgress = "Проверяем резервную копию…"
+                scope.launch {
+                    try {
+                        pendingImport = BackupManager.prepare(context, uri)
+                    } catch (e: Exception) {
+                        Toast.makeText(context, "Данные не изменены. ${e.message}", Toast.LENGTH_LONG).show()
+                    } finally {
+                        importProgress = null
+                    }
+                }
             }
         }
 
@@ -303,84 +306,56 @@ fun SettingsScreen(
         )
     }
 
-    if (showImportDialog) {
-
+    importProgress?.let { message ->
         AlertDialog(
-            onDismissRequest = {
-                showImportDialog = false
-                pendingImportUri = null
-            },
+            onDismissRequest = {},
+            text = { Text(message) },
+            confirmButton = {}
+        )
+    }
 
-            title = {
-                Text("Импорт данных")
-            },
-
+    pendingImport?.let { prepared ->
+        val data = prepared.data
+        AlertDialog(
+            onDismissRequest = { pendingImport = null },
+            title = { Text("Заменить все данные?") },
             text = {
-                Text(
-                    "Импорт полностью заменит текущие данные приложения. " +
-                            "Текущие привычки и история будут удалены."
-                )
+                Text(buildString {
+                    append("Копия версии ${prepared.version}\n")
+                    append("Привычек — ${data.habits.size}, записей — ${data.entries.size}, ")
+                    append("недельных планов — ${data.weeklyPlans.size}.\n\n")
+                    append("Текущие привычки, история, паузы, напоминания и все недельные планы будут удалены. ")
+                    append("Останутся только данные из файла. ")
+                    if (data.weeklyPlans.isEmpty()) append("В копии нет недельных планов. ")
+                    if (prepared.defaultThresholds) append("Пороги оценки вернутся к стандартным значениям. ")
+                    else append("Пороги оценки будут взяты из файла. ")
+                    append("\n\nОтменить замену нельзя. Чтобы сохранить текущие данные, сначала экспортируйте их.")
+                })
             },
-
             confirmButton = {
-
-                TextButton(
-                    onClick = {
-
-                        val uri =
-                            pendingImportUri
-
-                        showImportDialog = false
-                        pendingImportUri = null
-
-                        if (uri != null) {
-
-                            scope.launch {
-
-                                try {
-
-                                    BackupManager.import(
-                                        context,
-                                        uri
-                                    )
-
-                                    WidgetUpdater.update(
-                                        context
-                                    )
-
-                                    Toast.makeText(
-                                        context,
-                                        "Данные восстановлены",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-
-                                } catch (e: Exception) {
-
-                                    Toast.makeText(
-                                        context,
-                                        "Ошибка импорта: ${e.message}",
-                                        Toast.LENGTH_LONG
-                                    ).show()
-                                }
-                            }
+                TextButton(onClick = {
+                    pendingImport = null
+                    importProgress = "Восстанавливаем данные…"
+                    scope.launch {
+                        try {
+                            val complete = BackupManager.restore(context, prepared)
+                            savedThresholds = WeeklyPlanEvaluationPreferences.get(context)
+                            partialThreshold = savedThresholds.partial.toString()
+                            goodThreshold = savedThresholds.good.toString()
+                            completeThreshold = savedThresholds.complete.toString()
+                            val result = if (complete) "Данные восстановлены"
+                                else "База восстановлена. Проверьте пороги оценки, напоминания и виджет."
+                            Toast.makeText(context, result, Toast.LENGTH_LONG).show()
+                        } catch (e: Exception) {
+                            Toast.makeText(context, "Ошибка импорта: ${e.message}", Toast.LENGTH_LONG).show()
+                        } finally {
+                            importProgress = null
                         }
                     }
-                ) {
-                    Text("Импортировать")
-                }
+                }) { Text("Заменить все данные", color = androidx.compose.material3.MaterialTheme.colorScheme.error) }
             },
-
             dismissButton = {
-
-                TextButton(
-                    onClick = {
-
-                        showImportDialog = false
-                        pendingImportUri = null
-                    }
-                ) {
-                    Text("Отмена")
-                }
+                TextButton(onClick = { pendingImport = null }) { Text("Отмена") }
             }
         )
     }

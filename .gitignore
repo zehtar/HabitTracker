@@ -13,3 +13,7 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Generated release artifacts and personal backups
+/app/release/
+*.habit

@@ -4,6 +4,9 @@ import android.content.Context
 import android.net.Uri
 import androidx.room.withTransaction
 import com.example.habittracker.data.database.DatabaseProvider
+import com.example.habittracker.data.database.HabitDatabase
+import com.example.habittracker.data.repository.WeeklyPlanRepository
+import kotlinx.coroutines.CancellationException
 import com.example.habittracker.data.database.entity.*
 import com.example.habittracker.data.repository.WeeklyPlanEvaluationPreferences
 import com.example.habittracker.data.repository.WeeklyPlanThresholds
@@ -16,16 +19,17 @@ import com.example.habittracker.notification.HabitReminderScheduler
 import com.example.habittracker.widget.WidgetUpdater
 
 /**
+ * Version 6 distinguishes archives from pauses. Version 5 adds habit creation dates.
  * Version 4 adds weekly-plan evaluation data. Version 3 contains every Room
  * table, and version 2 remains supported for older backups without plans.
  */
 object BackupManager {
-    private const val BACKUP_VERSION = 4
+    private const val BACKUP_VERSION = 6
     private const val PLAN_BACKUP_VERSION = 3
     private const val LEGACY_BACKUP_VERSION = 2
     private val validHabitTypes = setOf("CHECK", "TIME", "COUNTER")
 
-    private data class BackupData(
+    internal data class BackupData(
         val habits: List<HabitEntity>,
         val entries: List<HabitEntryEntity>,
         val reminders: List<HabitReminderEntity>,
@@ -37,52 +41,64 @@ object BackupManager {
         val weeklyPlanEntries: List<WeeklyPlanEntryEntity>
     )
 
+    internal data class PreparedImport(
+        val version: Int,
+        val data: BackupData,
+        val thresholds: WeeklyPlanThresholds,
+        val defaultThresholds: Boolean
+    )
+
     suspend fun export(context: Context, uri: Uri) = withContext(Dispatchers.IO) {
-        val database = DatabaseProvider.getDatabase(context)
-        val backup = database.withTransaction {
-            BackupData(
-                habits = database.habitDao().getAllHabitsOnce(),
-                entries = database.habitEntryDao().getAllEntriesOnce(),
-                reminders = database.habitReminderDao().getAllRemindersOnce(),
-                pauses = database.habitPauseDao().getAllPausesOnce(),
-                weeklyPlans = database.weeklyPlanDao().getAllOnce(),
-                categoryPlans = database.categoryPlanDao().getAllOnce(),
-                categoryTargets = database.categoryPlanTargetDao().getAllOnce(),
-                categoryHabits = database.categoryPlanHabitDao().getAllOnce(),
-                weeklyPlanEntries = database.weeklyPlanEntryDao().getAllOnce()
-            )
-        }
-
-        val root = JSONObject().apply {
-            put("version", BACKUP_VERSION)
-            put("habits", backup.habits.toJsonArray { it.toJson() })
-            put("entries", backup.entries.toJsonArray { it.toJson() })
-            put("reminders", backup.reminders.toJsonArray { it.toJson() })
-            put("pauses", backup.pauses.toJsonArray { it.toJson() })
-            put("weeklyPlans", backup.weeklyPlans.toJsonArray { it.toJson() })
-            put("categoryPlans", backup.categoryPlans.toJsonArray { it.toJson() })
-            put("categoryTargets", backup.categoryTargets.toJsonArray { it.toJson() })
-            put("categoryHabits", backup.categoryHabits.toJsonArray { it.toJson() })
-            put("weeklyPlanEntries", backup.weeklyPlanEntries.toJsonArray { it.toJson() })
-            val thresholds = WeeklyPlanEvaluationPreferences.get(context)
-            put("weeklyPlanThresholds", JSONObject().apply {
-                put("partial", thresholds.partial)
-                put("good", thresholds.good)
-                put("complete", thresholds.complete)
-            })
-        }
-
+        val backup = snapshot(DatabaseProvider.getDatabase(context))
+        val root = encode(backup, WeeklyPlanEvaluationPreferences.get(context))
         context.contentResolver.openOutputStream(uri, "wt")?.use { output ->
             output.write(root.toString(2).toByteArray(Charsets.UTF_8))
             output.flush()
         } ?: throw IllegalStateException("Не удалось открыть файл для записи")
     }
 
-    suspend fun import(context: Context, uri: Uri) = withContext(Dispatchers.IO) {
+    internal suspend fun snapshot(database: HabitDatabase): BackupData =
+        database.withTransaction {
+                BackupData(
+                    habits = database.habitDao().getAllHabitsOnce(),
+                    entries = database.habitEntryDao().getAllEntriesOnce(),
+                    reminders = database.habitReminderDao().getAllRemindersOnce(),
+                    pauses = database.habitPauseDao().getAllPausesOnce(),
+                    weeklyPlans = database.weeklyPlanDao().getAllOnce(),
+                    categoryPlans = database.categoryPlanDao().getAllOnce(),
+                    categoryTargets = database.categoryPlanTargetDao().getAllOnce(),
+                    categoryHabits = database.categoryPlanHabitDao().getAllOnce(),
+                    weeklyPlanEntries = database.weeklyPlanEntryDao().getAllOnce()
+                )
+            }
+
+    internal fun encode(backup: BackupData, thresholds: WeeklyPlanThresholds): JSONObject =
+        JSONObject().apply {
+                put("version", BACKUP_VERSION)
+                put("habits", backup.habits.toJsonArray { it.toJson() })
+                put("entries", backup.entries.toJsonArray { it.toJson() })
+                put("reminders", backup.reminders.toJsonArray { it.toJson() })
+                put("pauses", backup.pauses.toJsonArray { it.toJson() })
+                put("weeklyPlans", backup.weeklyPlans.toJsonArray { it.toJson() })
+                put("categoryPlans", backup.categoryPlans.toJsonArray { it.toJson() })
+                put("categoryTargets", backup.categoryTargets.toJsonArray { it.toJson() })
+                put("categoryHabits", backup.categoryHabits.toJsonArray { it.toJson() })
+                put("weeklyPlanEntries", backup.weeklyPlanEntries.toJsonArray { it.toJson() })
+                put("weeklyPlanThresholds", JSONObject().apply {
+                    put("partial", thresholds.partial)
+                    put("good", thresholds.good)
+                    put("complete", thresholds.complete)
+                })
+            }
+
+    internal suspend fun prepare(context: Context, uri: Uri): PreparedImport = withContext(Dispatchers.IO) {
         val jsonText = context.contentResolver.openInputStream(uri)?.use { input ->
             input.readBytes().toString(Charsets.UTF_8)
         } ?: throw IllegalStateException("Не удалось открыть файл")
+        decode(jsonText)
+    }
 
+    internal fun decode(jsonText: String): PreparedImport {
         val root = try {
             JSONObject(jsonText)
         } catch (error: Exception) {
@@ -90,76 +106,93 @@ object BackupManager {
         }
 
         val version = root.optInt("version", -1)
-        if (version != BACKUP_VERSION && version != PLAN_BACKUP_VERSION && version != LEGACY_BACKUP_VERSION) {
+        if (version !in LEGACY_BACKUP_VERSION..BACKUP_VERSION) {
             throw IllegalArgumentException("Неподдерживаемая версия backup-файла: " + version)
         }
 
         // Parse and validate everything before touching the current database.
-        val backup = parseBackup(root, version)
+        val parsed = parseBackup(root, version)
+        val backup = if (version >= 5) parsed else {
+            val starts = (parsed.entries.map { it.habitId to it.date } +
+                parsed.pauses.map { it.habitId to it.startDate })
+                .groupBy({ it.first }, { it.second })
+            val today = LocalDate.now().toString()
+            parsed.copy(habits = parsed.habits.map { habit ->
+                habit.copy(createdDate = starts[habit.id]?.minOrNull() ?: today)
+            })
+        }
         validateBackup(backup)
-        val restoredThresholds = root.optJSONObject("weeklyPlanThresholds")?.let { json ->
+        val settings = root.optJSONObject("weeklyPlanThresholds")
+        require(settings != null || (!root.has("weeklyPlanThresholds") && version < 5)) {
+            "Отсутствуют или повреждены пороги оценки недели"
+        }
+        val restoredThresholds = settings?.let { json ->
             WeeklyPlanThresholds(
                 partial = json.getInt("partial"),
                 good = json.getInt("good"),
                 complete = json.getInt("complete")
             )
-        }
+        } ?: WeeklyPlanThresholds()
+        return PreparedImport(version, backup, restoredThresholds, settings == null)
+    }
 
-        val database = DatabaseProvider.getDatabase(context)
-        val previousReminders = database.habitReminderDao().getAllRemindersOnce()
+    private suspend fun clearTables(database: HabitDatabase) {
+        database.weeklyPlanEntryDao().deleteAll()
+        database.categoryPlanTargetDao().deleteAll()
+        database.categoryPlanHabitDao().deleteAll()
+        database.categoryPlanDao().deleteAll()
+        database.weeklyPlanDao().deleteAll()
+        database.habitReminderDao().deleteAllReminders()
+        database.habitPauseDao().deleteAllPauses()
+        database.habitEntryDao().deleteAllEntries()
+        database.habitDao().deleteAllHabits()
+    }
+
+    internal suspend fun replace(database: HabitDatabase, prepared: PreparedImport) =
         database.withTransaction {
-            // Delete child tables first to respect Room foreign keys.
-            // Legacy v2 backups do not contain weekly plans, so preserve those
-            // historical snapshots instead of silently deleting them.
-            if (version >= PLAN_BACKUP_VERSION) {
-                database.weeklyPlanEntryDao().deleteAll()
-                database.categoryPlanTargetDao().deleteAll()
-                database.categoryPlanHabitDao().deleteAll()
-                database.categoryPlanDao().deleteAll()
-                database.weeklyPlanDao().deleteAll()
-            }
-            database.habitReminderDao().deleteAllReminders()
-            database.habitPauseDao().deleteAllPauses()
-            database.habitEntryDao().deleteAllEntries()
-            database.habitDao().deleteAllHabits()
-
-            // Insert parent tables before dependent records.
+            val backup = prepared.data
+            val previousReminders = database.habitReminderDao().getAllRemindersOnce()
+            clearTables(database)
             if (backup.habits.isNotEmpty()) database.habitDao().insertHabits(backup.habits)
             if (backup.entries.isNotEmpty()) database.habitEntryDao().insertEntries(backup.entries)
             if (backup.pauses.isNotEmpty()) database.habitPauseDao().insertPauses(backup.pauses)
             if (backup.reminders.isNotEmpty()) database.habitReminderDao().insertReminders(backup.reminders)
-            if (version >= PLAN_BACKUP_VERSION) {
-                if (backup.weeklyPlans.isNotEmpty()) database.weeklyPlanDao().insertAll(backup.weeklyPlans)
-                if (backup.categoryPlans.isNotEmpty()) database.categoryPlanDao().insertAll(backup.categoryPlans)
-                if (backup.categoryTargets.isNotEmpty()) database.categoryPlanTargetDao().insertAll(backup.categoryTargets)
-                if (backup.categoryHabits.isNotEmpty()) database.categoryPlanHabitDao().insertAll(backup.categoryHabits)
-                if (backup.weeklyPlanEntries.isNotEmpty()) database.weeklyPlanEntryDao().upsertEntries(backup.weeklyPlanEntries)
-            }
+            if (backup.weeklyPlans.isNotEmpty()) database.weeklyPlanDao().insertAll(backup.weeklyPlans)
+            if (backup.categoryPlans.isNotEmpty()) database.categoryPlanDao().insertAll(backup.categoryPlans)
+            if (backup.categoryTargets.isNotEmpty()) database.categoryPlanTargetDao().insertAll(backup.categoryTargets)
+            if (backup.categoryHabits.isNotEmpty()) database.categoryPlanHabitDao().insertAll(backup.categoryHabits)
+            if (backup.weeklyPlanEntries.isNotEmpty()) database.weeklyPlanEntryDao().upsertEntries(backup.weeklyPlanEntries)
+            previousReminders
         }
 
-        restoredThresholds?.let { WeeklyPlanEvaluationPreferences.save(context, it) }
-
-        // Database restoration is complete. Refresh OS alarms and the widget
-        // separately so a scheduler failure cannot roll back restored data.
-        val reminderScheduler = HabitReminderScheduler(context.applicationContext)
-        previousReminders.forEach { reminderScheduler.cancelReminder(it.id) }
-        backup.reminders.filter { it.enabled }.forEach { reminderScheduler.scheduleReminder(it) }
-        WidgetUpdater.update(context)
+    internal suspend fun restore(context: Context, prepared: PreparedImport): Boolean = withContext(Dispatchers.IO) {
+        val previous = replace(DatabaseProvider.getDatabase(context), prepared)
+        // Android preferences, alarms and widgets are outside the Room transaction.
+        var complete = true
+        suspend fun refresh(action: suspend () -> Unit) {
+            try {
+                action()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                complete = false
+            }
+        }
+        refresh { WeeklyPlanEvaluationPreferences.save(context, prepared.thresholds) }
+        val scheduler = HabitReminderScheduler(context.applicationContext)
+        previous.forEach { refresh { scheduler.cancelReminder(it.id) } }
+        val archived = prepared.data.pauses.filter { it.isArchive && it.endDate == null }.map { it.habitId }.toSet()
+        prepared.data.reminders.filter { it.enabled && it.habitId !in archived }
+            .forEach { refresh { scheduler.scheduleReminder(it) } }
+        refresh { WidgetUpdater.update(context) }
+        complete
     }
 
     suspend fun reset(context: Context) = withContext(Dispatchers.IO) {
         val database = DatabaseProvider.getDatabase(context)
         val previousReminders = database.habitReminderDao().getAllRemindersOnce()
         database.withTransaction {
-            database.weeklyPlanEntryDao().deleteAll()
-            database.categoryPlanTargetDao().deleteAll()
-            database.categoryPlanHabitDao().deleteAll()
-            database.categoryPlanDao().deleteAll()
-            database.weeklyPlanDao().deleteAll()
-            database.habitReminderDao().deleteAllReminders()
-            database.habitPauseDao().deleteAllPauses()
-            database.habitEntryDao().deleteAllEntries()
-            database.habitDao().deleteAllHabits()
+            clearTables(database)
         }
         val reminderScheduler = HabitReminderScheduler(context.applicationContext)
         previousReminders.forEach { reminderScheduler.cancelReminder(it.id) }
@@ -173,7 +206,8 @@ object BackupManager {
                 name = json.getString("name"),
                 icon = json.getString("icon"),
                 color = json.getLong("color"),
-                habitType = json.optString("habitType", "TIME"),
+                habitType = json.optString("habitType", "TIME").uppercase(),
+                createdDate = if (version >= 5) json.getString("createdDate") else LocalDate.now().toString(),
                 guideline = json.nullableString("guideline"),
                 category = if (version >= PLAN_BACKUP_VERSION) json.nullableString("category") else null,
                 priority = if (version >= PLAN_BACKUP_VERSION) json.optString("priority", "IMPORTANT") else "IMPORTANT",
@@ -216,7 +250,9 @@ object BackupManager {
                     id = json.getInt("id"),
                     habitId = json.getInt("habitId"),
                     startDate = json.getString("startDate"),
-                    endDate = json.nullableString("endDate")
+                    endDate = json.nullableString("endDate"),
+                    isArchive = version >= 6 && json.getBoolean("isArchive"),
+                    completedAtStart = version >= 6 && json.getBoolean("completedAtStart")
                 )
             },
             weeklyPlans = root.requiredArray("weeklyPlans").mapObjects { json ->
@@ -228,7 +264,7 @@ object BackupManager {
                     status = json.getString("status"),
                     note = json.nullableString("note"),
                     loadRating = json.nullableString("loadRating"),
-                    selfAssessment = if (version >= BACKUP_VERSION && !json.isNull("selfAssessment")) json.getInt("selfAssessment") else null
+                    selfAssessment = if (version >= 4 && !json.isNull("selfAssessment")) json.getInt("selfAssessment") else null
                 )
             },
             categoryPlans = root.requiredArray("categoryPlans").mapObjects { json ->
@@ -306,6 +342,7 @@ object BackupManager {
             require(habit.habitType.uppercase() in validHabitTypes) {
                 "Неизвестный тип привычки '" + habit.habitType + "', ID " + habit.id
             }
+            validDate(habit.createdDate)
             habit.streakResetDate?.let { validDate(it) }
         }
 
@@ -332,6 +369,8 @@ object BackupManager {
             require(reminder.repeatType.isNotBlank()) { "Не указана периодичность напоминания, ID " + reminder.id }
         }
 
+        val archived = data.pauses.filter { it.isArchive && it.endDate == null }
+        require(archived.distinctBy { it.habitId }.size == archived.size) { "Повторяющийся открытый архив привычки" }
         data.pauses.forEach { pause ->
             require(pause.habitId in habitIds) {
                 "Пауза ссылается на отсутствующую привычку, ID " + pause.habitId
@@ -346,9 +385,13 @@ object BackupManager {
         data.weeklyPlans.forEach { plan ->
             validDate(plan.weekStartDate)
             validDate(plan.weekEndDate)
-            require(plan.weekEndDate >= plan.weekStartDate) { "Некорректный период недельного плана, ID " + plan.id }
-        }
-        data.weeklyPlans.forEach { plan ->
+            val start = LocalDate.parse(plan.weekStartDate)
+            require(start.dayOfWeek == java.time.DayOfWeek.MONDAY && plan.weekEndDate == start.plusDays(6).toString()) {
+                "Некорректный период недельного плана, ID " + plan.id
+            }
+            require(plan.status == WeeklyPlanRepository.DRAFT_STATUS || plan.status == WeeklyPlanRepository.APPROVED_STATUS) {
+                "Неизвестный статус недельного плана, ID " + plan.id
+            }
             require(plan.selfAssessment == null || plan.selfAssessment in 1..5) {
                 "Некорректная самооценка недели, ID " + plan.id
             }
@@ -366,7 +409,7 @@ object BackupManager {
             require(target.categoryPlanId in categoryPlanIds) {
                 "Цель ссылается на отсутствующую категорию, ID " + target.categoryPlanId
             }
-            require(target.targetType.isNotBlank() && target.unit.isNotBlank() && target.targetValue > 0) {
+            require(target.targetType in validHabitTypes && target.unit.isNotBlank() && target.targetValue > 0) {
                 "Некорректная цель, ID " + target.id
             }
             require(target.actualValue == null || target.actualValue >= 0) {
@@ -380,6 +423,9 @@ object BackupManager {
         // These are historical snapshots. Their habitId may refer to a
         // habit that was deleted after the weekly plan was created.
         data.categoryHabits.forEach { snapshot ->
+            require(snapshot.habitId > 0 && snapshot.habitType in validHabitTypes) {
+                "Некорректный снимок привычки, ID " + snapshot.id
+            }
             require(snapshot.categoryPlanId in categoryPlanIds) {
                 "Снимок привычки ссылается на отсутствующую категорию, ID " + snapshot.categoryPlanId
             }
@@ -388,11 +434,21 @@ object BackupManager {
             "Повторяющиеся привычки в снимке категории"
         }
 
+        val plans = data.weeklyPlans.associateBy { it.id }
+        val owners = data.categoryPlans.associate { it.id to it.weeklyPlanId }
+        val snapshots = data.categoryHabits.map {
+            Triple(owners.getValue(it.categoryPlanId), it.habitId, it.habitType)
+        }.toSet()
         data.weeklyPlanEntries.forEach { entry ->
             require(entry.weeklyPlanId in weeklyPlanIds) {
                 "Запись ссылается на отсутствующий недельный план, ID " + entry.weeklyPlanId
             }
             validDate(entry.date)
+            val plan = plans.getValue(entry.weeklyPlanId)
+            require(entry.date in plan.weekStartDate..plan.weekEndDate &&
+                Triple(plan.id, entry.habitId, entry.habitType) in snapshots) {
+                "Запись не соответствует неделе или снимку привычки, ID " + entry.id
+            }
             require(entry.minutesSpent >= 0 && entry.count >= 0) {
                 "Отрицательные значения в недельной записи, ID " + entry.id
             }
@@ -430,6 +486,7 @@ object BackupManager {
         put("id", id); put("name", name); put("icon", icon); put("color", color)
         put("habitType", habitType); putNullable("guideline", guideline)
         putNullable("category", category); put("priority", priority)
+        put("createdDate", createdDate)
         putNullable("streakResetDate", streakResetDate)
     }
 
@@ -446,6 +503,8 @@ object BackupManager {
     private fun HabitPauseEntity.toJson() = JSONObject().apply {
         put("id", id); put("habitId", habitId); put("startDate", startDate)
         putNullable("endDate", endDate)
+        put("isArchive", isArchive)
+        put("completedAtStart", completedAtStart)
     }
 
     private fun WeeklyPlanEntity.toJson() = JSONObject().apply {

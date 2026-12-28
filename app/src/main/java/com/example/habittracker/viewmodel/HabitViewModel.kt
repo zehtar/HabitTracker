@@ -3,6 +3,7 @@ package com.example.habittracker.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.habittracker.data.repository.HabitRepository
+import com.example.habittracker.data.repository.getFullStatistics
 import com.example.habittracker.ui.model.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -37,7 +38,7 @@ class HabitViewModel(
 
     val habits = repository.getHabitsForDate(selectedDate)
 
-    val statistics = repository.getStatistics(
+    val statistics = repository.statistics.getStatistics(
         selectedDate
     )
     private val _selectedFullStatisticsPeriod =
@@ -81,7 +82,7 @@ class HabitViewModel(
     }
 
     val fullStatistics: StateFlow<FullStatisticsUiModel> =
-        repository
+        repository.statistics
             .getFullStatistics(
                 period = selectedFullStatisticsPeriod,
                 selectedHabitId = selectedFullStatisticsHabit,
@@ -101,7 +102,7 @@ class HabitViewModel(
     val calendarMonth = _calendarMonth.asStateFlow()
 
     val calendarStatistics =
-        repository.getCalendarStatistics(
+        repository.statistics.getCalendarStatistics(
             calendarMonth
         )
 
@@ -124,7 +125,7 @@ class HabitViewModel(
         _calendarSelectedDay
             .filterNotNull()
             .flatMapLatest { day ->
-                repository.getCalendarDayDetails(
+                repository.statistics.getCalendarDayDetails(
                     flowOf(day.date)
                 )
             }
@@ -144,13 +145,13 @@ class HabitViewModel(
     val habitTimeForWeek =
         calendarWeekStart
             .flatMapLatest { weekStart ->
-                repository.getHabitTimeForWeek(
+                repository.statistics.getHabitTimeForWeek(
                     flowOf(weekStart)
                 )
             }
 
     val habitTimeForMonth =
-        repository.getHabitTimeForMonth(
+        repository.statistics.getHabitTimeForMonth(
             calendarMonth
         )
 
@@ -159,7 +160,6 @@ class HabitViewModel(
         name: String,
         icon: String,
         color: Long,
-        habitType: String,
         guideline: String?,
         category: String?,
         priority: String
@@ -170,11 +170,11 @@ class HabitViewModel(
                 name = name,
                 icon = icon,
                 color = color,
-                habitType = habitType,
                 guideline = guideline,
                 category = category,
                 priority = priority
             )
+            WidgetUpdater.update(context)
         }
     }
 
@@ -197,12 +197,14 @@ class HabitViewModel(
                 category = category,
                 priority = priority
             )
+            WidgetUpdater.update(context)
         }
     }
 
     fun deleteHabit(id: Int) {
         viewModelScope.launch {
             repository.deleteHabit(id)
+            WidgetUpdater.update(context)
         }
     }
 
@@ -344,6 +346,7 @@ class HabitViewModel(
         }
     }
     val allHabits = repository.getAllHabits()
+    val availableHabits = repository.availableHabits()
 
     val allReminders = repository.getEnabledReminders()
 
@@ -351,6 +354,21 @@ class HabitViewModel(
         HabitReminderScheduler(
             context.applicationContext
         )
+
+    fun setArchived(habitId: Int, archive: Boolean) {
+        viewModelScope.launch {
+            val reminders = repository.setArchived(habitId, archive)
+            reminders.forEach { reminder ->
+                if (archive) {
+                    reminderScheduler.cancelReminder(reminder.id)
+                    com.example.habittracker.notification.HabitNotificationManager.cancelNotification(context, reminder.id)
+                } else {
+                    reminderScheduler.scheduleReminder(reminder)
+                }
+            }
+            WidgetUpdater.update(context)
+        }
+    }
 
     fun pauseHabit(
         habitId: Int,

@@ -26,7 +26,9 @@ import androidx.glance.appwidget.CircularProgressIndicator
 import androidx.glance.appwidget.action.actionRunCallback
 import com.example.habittracker.data.database.DatabaseProvider
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.combine
+import com.example.habittracker.data.repository.HabitRepository
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import androidx.glance.appwidget.lazy.LazyColumn
 import androidx.glance.appwidget.lazy.items
 import androidx.glance.action.actionStartActivity
@@ -481,44 +483,18 @@ private fun getTodayHabits(
     val database =
         DatabaseProvider.getDatabase(context)
 
-    val today =
-        LocalDate.now().toString()
-
-    return combine(
-        database.habitDao().getAllHabits(),
-        database.habitEntryDao().getEntriesForDate(today)
-    ) { habits, entries ->
-
-        habits.map { habit ->
-
-            val entry =
-                entries.find {
-                    it.habitId == habit.id
-                }
-
-
-            val habitType = habit.habitType.uppercase()
-            val minutesSpent = entry?.minutesSpent ?: 0
-            val count = entry?.count ?: 0
-
-            val completed = when (habitType) {
-                "CHECK" -> entry?.completed ?: false
-                "TIME" -> minutesSpent > 0
-                "COUNTER" -> count > 0
-                else -> entry?.completed ?: false
-            }
-
+    return HabitRepository(database).getHabitsForDate(flowOf(LocalDate.now())).map { habits ->
+        habits.filterNot { it.isPaused || it.isArchived }.map { habit ->
             HabitWidgetItem(
                 id = habit.id,
                 name = habit.name,
                 icon = habit.icon,
-                completed = completed,
-                minutesSpent = minutesSpent,
-                count = count,
-                habitType = habitType,
+                completed = habit.completed,
+                minutesSpent = habit.minutesSpent,
+                count = habit.count,
+                habitType = habit.habitType,
                 color = habit.color
             )
-
         }
     }
 }

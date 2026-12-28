@@ -19,8 +19,8 @@ import com.example.habittracker.data.database.entity.*
         CategoryPlanHabitEntity::class,
         WeeklyPlanEntryEntity::class
     ],
-    version = 10,
-    exportSchema = false
+    version = 12,
+    exportSchema = true
 )
 abstract class HabitDatabase : RoomDatabase() {
 
@@ -277,5 +277,31 @@ val MIGRATION_3_4 = object : Migration(3, 4) {
 val MIGRATION_9_10 = object : Migration(9, 10) {
     override fun migrate(database: SupportSQLiteDatabase) {
         database.execSQL("ALTER TABLE weekly_plans ADD COLUMN selfAssessment INTEGER")
+    }
+}
+
+val MIGRATION_10_11 = object : Migration(10, 11) {
+    override fun migrate(database: SupportSQLiteDatabase) {
+        database.execSQL("ALTER TABLE habits ADD COLUMN createdDate TEXT NOT NULL DEFAULT ''")
+        // Earlier versions did not record creation dates. Use the first known event.
+        database.execSQL(
+            """
+            UPDATE habits SET createdDate = COALESCE(
+                (SELECT MIN(start) FROM (
+                    SELECT habitId, date AS start FROM habit_entries
+                    UNION ALL
+                    SELECT habitId, startDate FROM habit_pauses
+                ) AS history WHERE history.habitId = habits.id),
+                date('now', 'localtime')
+            )
+            """.trimIndent()
+        )
+    }
+}
+
+val MIGRATION_11_12 = object : Migration(11, 12) {
+    override fun migrate(database: SupportSQLiteDatabase) {
+        database.execSQL("ALTER TABLE habit_pauses ADD COLUMN isArchive INTEGER NOT NULL DEFAULT 0")
+        database.execSQL("ALTER TABLE habit_pauses ADD COLUMN completedAtStart INTEGER NOT NULL DEFAULT 0")
     }
 }

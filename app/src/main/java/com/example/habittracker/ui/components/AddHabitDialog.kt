@@ -76,6 +76,7 @@ fun AddHabitDialog(
     ) -> Unit,
     onDelete: () -> Unit = {}
 ) {
+    var confirmDelete by remember(habit?.id) { mutableStateOf(false) }
     var name by remember(habit?.id) { mutableStateOf(habit?.name ?: "") }
     var selectedIcon by remember(habit?.id) { mutableStateOf(habit?.icon ?: "🎮") }
     var selectedColor by remember(habit?.id) {
@@ -194,7 +195,12 @@ fun AddHabitDialog(
 
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SectionTitle("Тип привычки")
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (habit != null) {
+                        Text(
+                            types.first { it.first == selectedType }.second + " · Тип нельзя изменить после создания",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         types.forEach { (type, label, description) ->
                             val selected = selectedType == type
                             Column(
@@ -322,7 +328,7 @@ fun AddHabitDialog(
                 ) {
                     if (habit != null) {
                         TextButton(
-                            onClick = onDelete,
+                        onClick = { confirmDelete = true },
                             colors = ButtonDefaults.textButtonColors(
                                 contentColor = MaterialTheme.colorScheme.error
                             )
@@ -353,6 +359,26 @@ fun AddHabitDialog(
                 }
             }
         }
+    }
+
+    if (confirmDelete && habit != null) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Удалить привычку «${habit.name}»?") },
+            text = {
+                Text("История отметок, паузы и напоминания будут удалены навсегда. " +
+                    "Сохранённые итоги недель останутся. Чтобы сохранить историю, выберите «В архив» в меню привычки.")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDelete = false
+                    onDelete()
+                }) { Text("Удалить навсегда", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false }) { Text("Отмена") }
+            }
+        )
     }
 
     if (showEmojiPicker) {

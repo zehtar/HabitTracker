@@ -1,92 +1,56 @@
 # HabitTracker
 
-[Русская версия](README.md)
+[Русская версия](README.md) · [Download APK](https://github.com/zehtar/HabitTracker/releases/latest) · [Future work](FUTURE_WORK.en.md)
 
-A personal Android app for building consistent routines and understanding how you spend your time.
+HabitTracker is a personal habit tracker for Android 9 and later. Plan your week by category, log results, and compare your actual workload with your goals. The app works offline without an account or server.
 
-HabitTracker lets you track habits in three different ways, plan your week by category, review your progress, and keep your routine visible with reminders and a home screen widget.
+**Installation.** Download the APK from the release page and open it on your phone. This guide describes the `master` branch. The published APK may not include every change yet.
 
-## Download
+## Daily tracking
 
-Download the latest APK from the [GitHub Releases](../../releases/latest) page.
+Choose a tracking type when creating a habit. For example, check off a daily walk, log minutes of music practice, or count pages read. The type stays fixed so editing a habit preserves the meaning of past entries.
 
-## Features
+- Set an icon, color, category, priority, personal guideline, and reminders.
+- Use the home screen filters and Android widget. Open the **⋮** menu to edit, pause, archive, or reset a streak.
+- Review past results in the calendar. Statistics include time spent, activity by category, current and best streaks, and monthly comparisons.
 
-### Habit tracking
-- Create, edit, and delete habits.
-- Track habits as **completion**, **time spent**, or **count**.
-- Assign each habit a category and priority.
-- Customize habit icons and colors.
-- Add an optional personal guideline to a habit.
-- Pause habits temporarily or indefinitely.
-- Reset a habit streak without deleting its history.
+### Pausing and archiving
 
-### Weekly planning
-- Set weekly targets for categories instead of scheduling individual habits day by day.
-- Track time, completion counts, and numeric counts separately.
-- Compare planned targets with actual results.
-- Review completed weekly plans and their history.
+| Action | Effect on streaks |
+| --- | --- |
+| Pause until a date or indefinitely | Paused days are skipped. The streak continues when you resume. |
+| Archive | History and the best streak are preserved. Returning starts a new streak. |
+| Reset streak | Resets the current streak while preserving history and the best streak. |
 
-### Statistics and history
-- View daily and weekly progress.
-- Track streaks and completion history in a calendar.
-- Review activity statistics and time spent.
-- Compare current and previous periods.
-- Explore statistics for individual habits and categories.
+To bring back a habit, select today, choose **Status → Archive**, and select **Restore from archive**. Archived habits are hidden from the default list and widget, and their reminders stop. Permanent deletion requires confirmation and removes the habit's daily history.
 
-### Reminders and widget
-- Set reminders for habits.
-- View your habits and daily progress from the Android home screen.
-- Open a habit directly from the widget.
-- Keep the widget updated as your progress changes.
+Daily progress counts only habits active on the selected date. Adding a habit leaves earlier percentages unchanged. An unfinished day keeps yesterday's streak until the day ends.
 
-## Screenshots
+## Weekly planning
 
-Screenshots will be added in a future update.
+Set category goals for Monday through Sunday. The report compares each target with the actual result.
 
-## Tech stack
+- **Progress** averages completion percentages with each goal capped at 100%.
+- **Workload** includes results above 100%. For example, two goals at 200% and 50% give 75% progress and 125% workload. Each goal has equal weight.
 
-- **Kotlin**
-- **Jetpack Compose**
-- **Material 3**
-- **Room** and **SQLite**
-- **Kotlin Coroutines** and **StateFlow**
-- **AndroidX ViewModel**
-- **Navigation Compose**
-- **Jetpack Glance** for the home screen widget
-- **WorkManager** for background work
+You can adjust progress thresholds separately. At the end of the week, rate the result from 1 to 5 and optionally add a note. Revisit deferred reports in the unfinished weeks list. Approved reports preserve their results even when daily entries change later.
 
-## Architecture
+## Backups
 
-The app follows a layered architecture:
+Export data from Settings to a `.habit` file. The file contains personal data in unencrypted JSON. Store it privately.
 
-```text
-Compose UI
-    |
- ViewModel
-    |
-Repository
-    |
- Room Database
-    |
-  SQLite
+**Import replaces all local data.** Export your current data first. Before asking for confirmation, the app checks the file and shows the number of habits, entries, and weekly plans. Importing a backup without weekly plans removes existing plans.
+
+The current backup format is version 6. Imports support versions 2–6. For older data without creation dates, the app uses the earliest entry or pause, falling back to the migration or import date.
+
+## Build and test
+
+The app uses Kotlin, Jetpack Compose, Material 3, ViewModel, Coroutines, Flow, Room, and SQLite. Glance powers the widget and WorkManager handles background updates. The repository includes [Room schemas](app/schemas) starting with version 11. The current database version is 12.
+
+Open the project in Android Studio with Android SDK 37. Run the following in PowerShell from the project root to build the debug APK and run unit tests.
+
+```powershell
+.\gradlew.bat :app:assembleDebug :app:testDebugUnitTest
 ```
 
-## Requirements
-
-- Android 9.0 (API 28) or higher.
-
-## Installation
-
-1. Open the [Releases](../../releases/latest) page.
-2. Download the APK attached to the latest release.
-3. Install the APK on your Android device.
-4. If Android asks for permission, allow installation from your browser or file manager.
-
-## Data
-
-Habit data is stored locally on the device using Room and SQLite. The app does not require an account to track habits.
-
-## Project status
-
-The core feature set is implemented. The project is currently focused on final testing, polish, and release preparation.
+The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. For [Android tests](app/src/androidTest), connect a test device or start an emulator and run `.\gradlew.bat :app:connectedDebugAndroidTest`. On Linux and macOS, use `./gradlew` in place of `.\gradlew.bat`.

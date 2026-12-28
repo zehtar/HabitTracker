@@ -48,7 +48,8 @@ class HabitReminderReceiver : BroadcastReceiver() {
                     database.habitReminderDao()
                         .getReminderById(reminderId)
 
-                if (reminder == null) {
+                if (reminder == null || !reminder.enabled || reminder.habitId != habitId ||
+                    database.habitPauseDao().isArchived(habitId)) {
                     return@launch
                 }
 

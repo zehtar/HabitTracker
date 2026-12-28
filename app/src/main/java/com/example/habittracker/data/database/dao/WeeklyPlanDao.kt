@@ -23,6 +23,13 @@ interface WeeklyPlanDao {
     @Delete
     suspend fun delete(plan: WeeklyPlanEntity)
 
+    @Query("""
+        SELECT weekly_plans.* FROM weekly_plans
+        JOIN category_plans ON category_plans.weeklyPlanId = weekly_plans.id
+        WHERE category_plans.id = :categoryId
+    """)
+    suspend fun getForCategory(categoryId: Int): WeeklyPlanEntity?
+
     @Query("SELECT * FROM weekly_plans WHERE id = :id LIMIT 1")
     suspend fun getById(id: Int): WeeklyPlanEntity?
 

@@ -54,7 +54,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.delay
+import java.time.Duration
+import java.time.ZonedDateTime
 import androidx.compose.ui.platform.LocalContext
 import com.example.habittracker.data.repository.WeeklyPlanCategoryDetails
 import com.example.habittracker.data.repository.WeeklyPlanTargetInput
@@ -85,16 +91,31 @@ fun WeeklyPlanScreen(onOpenHistory: () -> Unit) {
     val uiState by viewModel.uiState.collectAsState()
     val evaluationThresholds = WeeklyPlanEvaluationPreferences.get(context)
 
-    LaunchedEffect(Unit) { viewModel.loadPlan() }
-
-    val pendingReport = uiState.pendingReport
-    if (pendingReport != null && uiState.isReportVisible) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var showUnfinished by remember { mutableStateOf(false) }
+    // Keep an open report intact while the user is writing a note.
+    val busy = uiState.report != null || uiState.isSaving || uiState.isApproving
+    LaunchedEffect(lifecycle, busy) {
+        if (!busy) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                val now = ZonedDateTime.now()
+                viewModel.loadPlan()
+                val nextMonday = now.toLocalDate().with(java.time.DayOfWeek.MONDAY)
+                    .plusWeeks(1).atStartOfDay(now.zone)
+                delay(Duration.between(now, nextMonday).toMillis().coerceAtLeast(1L))
+                showUnfinished = false
+            }
+        }
+    }
+    val pendingReport = uiState.report
+    if (pendingReport != null) {
         WeeklyPlanReportDialog(
             report = pendingReport,
             isApproving = uiState.isApproving,
-            isTestReport = uiState.isTestReport,
+            isPreview = uiState.preview,
+            error = uiState.error,
             thresholds = evaluationThresholds,
-            onContinue = if (uiState.isTestReport) viewModel::finishTestReport else viewModel::dismissReport,
+            onContinue = viewModel::dismissReport,
             onApprove = viewModel::approveReport
         )
     }
@@ -127,6 +148,39 @@ fun WeeklyPlanScreen(onOpenHistory: () -> Unit) {
                 )
             }
         }
+        if (uiState.unfinished.isNotEmpty()) {
+            TextButton(
+                onClick = { showUnfinished = true },
+                enabled = !uiState.isApproving && !uiState.isSaving
+            ) {
+                Text("Незавершённые недели (${uiState.unfinished.size})", color = PlanIndigo)
+            }
+            if (showUnfinished) {
+                AlertDialog(
+                    onDismissRequest = { showUnfinished = false },
+                    title = { Text("Незавершённые недели") },
+                    text = {
+                        val formatter = DateTimeFormatter.ofPattern("d MMM yyyy", Locale("ru"))
+                        LazyColumn {
+                            items(uiState.unfinished, key = { it.id }) { plan ->
+                                val start = LocalDate.parse(plan.weekStartDate).format(formatter)
+                                val end = LocalDate.parse(plan.weekEndDate).format(formatter)
+                                TextButton(
+                                    onClick = {
+                                        showUnfinished = false
+                                        viewModel.openUnfinished(plan)
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("$start — $end") }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { showUnfinished = false }) { Text("Закрыть") }
+                    }
+                )
+            }
+        }
         Spacer(Modifier.height(16.dp))
 
         when {
@@ -153,11 +207,10 @@ fun WeeklyPlanScreen(onOpenHistory: () -> Unit) {
                     item {
                         PlanHeroCard(
                             isDraft = isDraft,
-                            onCheck = viewModel::finishTestWeek,
+                            onCheck = viewModel::previewWeek,
                             onEditPlan = if (!isDraft) viewModel::reopenCurrentPlanForEditing else null,
                             onHistory = onOpenHistory,
-                            onPreviousReport = if (pendingReport != null && !uiState.isTestReport) viewModel::showReportAgain else null,
-                            isBusy = uiState.isApproving
+                            isBusy = uiState.isApproving || uiState.isSaving
                         )
                     }
 
@@ -221,9 +274,15 @@ fun WeeklyPlanScreen(onOpenHistory: () -> Unit) {
                                     Text("Пока нет категорий", fontWeight = FontWeight.Bold, color = Color(0xFFECEBFA))
                                     Spacer(Modifier.height(6.dp))
                                     Text(
-                                        "Назначьте категорию хотя бы одной привычке на главном экране. После этого она появится здесь.",
+                                        if (isDraft) "Назначьте привычкам категории на главном экране и загрузите их в план."
+                                        else "В этой неделе нет сохранённых категорий.",
                                         color = Color(0xFFAAA7C0)
                                     )
+                                    if (isDraft) {
+                                        TextButton(onClick = viewModel::createPlan, enabled = !uiState.isSaving) {
+                                            Text("Загрузить категории", color = PlanIndigo)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -303,7 +362,6 @@ private fun PlanHeroCard(
     onCheck: () -> Unit,
     onEditPlan: (() -> Unit)?,
     onHistory: () -> Unit,
-    onPreviousReport: (() -> Unit)?,
     isBusy: Boolean
 ) {
     Column(
@@ -385,12 +443,6 @@ private fun PlanHeroCard(
                 Icon(Icons.Default.History, contentDescription = null)
                 Spacer(Modifier.width(7.dp))
                 Text("История")
-            }
-        }
-        if (onPreviousReport != null) {
-            Spacer(Modifier.height(10.dp))
-            TextButton(onClick = onPreviousReport) {
-                Text("Посмотреть итоги прошлой недели", color = Color.White)
             }
         }
     }
@@ -665,7 +717,8 @@ private fun formatTarget(type: String, value: Int, unit: String): String = when 
 private fun WeeklyPlanReportDialog(
     report: com.example.habittracker.data.repository.WeeklyPlanDetails,
     isApproving: Boolean,
-    isTestReport: Boolean,
+    isPreview: Boolean,
+    error: String?,
     onContinue: () -> Unit,
     onApprove: (String?, Int) -> Unit,
     thresholds: WeeklyPlanThresholds
@@ -674,7 +727,7 @@ private fun WeeklyPlanReportDialog(
     var selectedSelfAssessment by remember(report.plan.id) { mutableStateOf(report.plan.selfAssessment ?: 3) }
     val start = LocalDate.parse(report.plan.weekStartDate)
     val end = LocalDate.parse(report.plan.weekEndDate)
-    val formatter = DateTimeFormatter.ofPattern("d MMM", Locale("ru"))
+    val formatter = DateTimeFormatter.ofPattern("d MMM yyyy", Locale("ru"))
 
     val targets = report.categories.flatMap { it.targets }
     val progress = calculateWeeklyPlanProgress(targets)
@@ -698,7 +751,7 @@ private fun WeeklyPlanReportDialog(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            if (isTestReport) "Прогресс недели" else "Итоги недели",
+                            if (isPreview) "Прогресс недели" else "Итоги недели",
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold,
                             color = Color(0xFFF1F0FA)
@@ -880,7 +933,7 @@ private fun WeeklyPlanReportDialog(
                         )
                     }
 
-                    if (!isTestReport) {
+                    if (!isPreview) {
                         Column(
                             modifier = Modifier.fillMaxWidth()
                                 .clip(RoundedCornerShape(19.dp))
@@ -950,11 +1003,12 @@ private fun WeeklyPlanReportDialog(
                 }
 
                 Spacer(Modifier.height(12.dp))
+                if (error != null) Text(error, color = MaterialTheme.colorScheme.error)
                 HorizontalDivider(color = Color(0xFF393644))
                 Spacer(Modifier.height(8.dp))
                 Button(
                     onClick = {
-                        if (isTestReport) onContinue()
+                        if (isPreview) onContinue()
                         else onApprove(note, selectedSelfAssessment)
                     },
                     enabled = !isApproving,
@@ -965,12 +1019,12 @@ private fun WeeklyPlanReportDialog(
                     Text(
                         when {
                             isApproving -> "Обработка…"
-                            isTestReport -> "Закрыть отчёт"
-                            else -> "Утвердить и составить новый план"
+                            isPreview -> "Закрыть отчёт"
+                            else -> "Утвердить итоги недели"
                         }
                     )
                 }
-                if (!isTestReport) {
+                if (!isPreview) {
                     TextButton(
                         onClick = onContinue,
                         enabled = !isApproving,

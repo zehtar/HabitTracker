@@ -1,6 +1,7 @@
 package com.example.habittracker.ui.screens
 
 
+import com.example.habittracker.data.repository.completionPercent
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
@@ -12,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import com.example.habittracker.ui.theme.HabitTrackerTheme
 import com.example.habittracker.ui.components.HabitCard
 import com.example.habittracker.ui.components.HabitFilterBar
+import com.example.habittracker.ui.components.HabitActionsSheet
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.Image
 import androidx.compose.ui.res.painterResource
@@ -65,6 +67,8 @@ fun HabitTrackerScreen(
         mutableStateOf(false)
     }
 
+    var archiveTarget by remember { mutableStateOf<HabitUiModel?>(null) }
+
     var showPauseDialog by remember {
         mutableStateOf(false)
     }
@@ -117,9 +121,10 @@ fun HabitTrackerScreen(
             selectedTypeFilter == "ALL" ||
                 habit.habitType.equals(selectedTypeFilter, ignoreCase = true)
         val statusMatches = when (selectedStatusFilter) {
-            "ACTIVE" -> !habit.isPaused
-            "PAUSED" -> habit.isPaused
-            else -> true
+                "ARCHIVED" -> habit.isArchived
+                "ACTIVE" -> !habit.isArchived && !habit.isPaused
+                "PAUSED" -> !habit.isArchived && habit.isPaused
+                else -> !habit.isArchived
         }
         categoryMatches && priorityMatches && typeMatches && statusMatches
     }
@@ -131,7 +136,7 @@ fun HabitTrackerScreen(
             selectedHabit == null
         ) {
             habits.find {
-                it.id == initialHabitId
+                it.id == initialHabitId && !it.isArchived && !it.isPaused
             }?.let { habit ->
 
                 selectedHabit = habit
@@ -178,7 +183,7 @@ fun HabitTrackerScreen(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            val activeHabits = habits.filterNot { it.isPaused }
+            val activeHabits = habits.filterNot { it.isPaused || it.isArchived }
             val completedHabits = activeHabits.count { it.completed }
             val progress = if (activeHabits.isEmpty()) 0f
             else completedHabits.toFloat() / activeHabits.size
@@ -262,7 +267,7 @@ fun HabitTrackerScreen(
                             )
                             Spacer(modifier = Modifier.weight(1f))
                             Text(
-                                text = "${(progress * 100).toInt()}%",
+                                text = "${completionPercent(completedHabits, activeHabits.size)}%",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                                 color = androidx.compose.ui.graphics.Color(0xFFD9B8FF)
@@ -339,13 +344,23 @@ fun HabitTrackerScreen(
                                 verticalArrangement = Arrangement.spacedBy(7.dp)
                             ) {
                                 Text(
-                                    if (habits.isEmpty()) "Пока нет привычек" else "Ничего не найдено",
+                                    when {
+                                        selectedDate > LocalDate.now() -> "Будущий день"
+                                        selectedStatusFilter == "ARCHIVED" && habits.none { it.isArchived } -> "Архив пуст"
+                                        habits.isEmpty() -> "На эту дату нет привычек"
+                                        else -> "Ничего не найдено"
+                                    },
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
                                 )
                                 Text(
-                                    if (habits.isEmpty()) "Добавьте первую привычку с помощью кнопки +"
-                                    else "Измените фильтры или сбросьте их, чтобы увидеть привычки.",
+                                    when {
+                                        selectedDate > LocalDate.now() -> "Отметки доступны до сегодняшнего дня включительно."
+                                        selectedStatusFilter == "ARCHIVED" && habits.none { it.isArchived } ->
+                                            "Чтобы убрать привычку из списка, выберите «В архив» в её меню."
+                                        habits.isEmpty() -> "Новые привычки появятся с даты создания."
+                                        else -> "Измените фильтры или сбросьте их, чтобы увидеть привычки."
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -374,7 +389,7 @@ fun HabitTrackerScreen(
 
                         onClick = {
                             selectedHabit = habit
-                            showBottomSheet = true
+                            if (habit.isPaused || habit.isArchived) showHabitMenu = true else showBottomSheet = true
                         },
 
                         onMenuClick = {
@@ -437,7 +452,6 @@ fun HabitTrackerScreen(
                                 name = name,
                                 icon = icon,
                                 color = color,
-                                habitType = habitType,
                                 guideline = guideline,
                                 category = category,
                                 priority = priority
@@ -455,82 +469,58 @@ fun HabitTrackerScreen(
                     }
                 )
             }
+            archiveTarget?.let { target ->
+                val restoring = target.isArchived
+                AlertDialog(
+                    onDismissRequest = { archiveTarget = null },
+                    title = { Text(if (restoring) "Вернуть «${target.name}»?" else "Убрать «${target.name}» в архив?") },
+                    text = {
+                        Text(if (restoring)
+                            "Привычка снова появится в списке. Серия начнётся сегодня, прежний рекорд сохранится. Включённые напоминания возобновятся."
+                        else
+                            "С сегодняшнего дня привычка не учитывается в прогрессе дня и исчезнет из виджета. " +
+                            "История сохранится, напоминания остановятся. Вернуть привычку можно через фильтр «Архив».")
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            archiveTarget = null
+                            viewModel.setArchived(target.id, !restoring)
+                            if (restoring) selectedStatusFilter = "ALL"
+                        }) { Text(if (restoring) "Вернуть" else "В архив") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { archiveTarget = null }) { Text("Отмена") }
+                    }
+                )
+            }
+
             if (showHabitMenu && selectedHabit != null) {
                 val habit = selectedHabit!!
 
-                AlertDialog(
-                    onDismissRequest = {
+                HabitActionsSheet(
+                    habit = habit,
+                    isToday = selectedDate == LocalDate.now(),
+                    onDismiss = { showHabitMenu = false },
+                    onEdit = {
                         showHabitMenu = false
+                        showDialog = true
                     },
-                    title = {
-                        Text(habit.name)
+                    onPause = {
+                        showHabitMenu = false
+                        pauseIndefinitely = false
+                        showPauseDialog = true
                     },
-                    text = {
-                        Column {
-                            TextButton(
-                                onClick = {
-                                    showHabitMenu = false
-                                    showDialog = true
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(
-                                    "Редактировать",
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            }
-
-                            if (habit.isPaused) {
-                                TextButton(
-                                    onClick = {
-                                        showHabitMenu = false
-                                        viewModel.resumeHabit(habit.id)
-                                    },
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text(
-                                        "Возобновить",
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                }
-                            } else {
-                                TextButton(
-                                    onClick = {
-                                        showHabitMenu = false
-                                        pauseIndefinitely = false
-                                        showPauseDialog = true
-                                    },
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text(
-                                        "Приостановить",
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                }
-                            }
-
-                            TextButton(
-                                onClick = {
-                                    showHabitMenu = false
-                                    showResetStreakDialog = true
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(
-                                    "Сбросить серию",
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            }
-                        }
+                    onResume = {
+                        showHabitMenu = false
+                        viewModel.resumeHabit(habit.id)
                     },
-                    confirmButton = {
-                        TextButton(
-                            onClick = {
-                                showHabitMenu = false
-                            }
-                        ) {
-                            Text("Закрыть")
-                        }
+                    onArchive = {
+                        showHabitMenu = false
+                        archiveTarget = habit
+                    },
+                    onReset = {
+                        showHabitMenu = false
+                        showResetStreakDialog = true
                     }
                 )
             }

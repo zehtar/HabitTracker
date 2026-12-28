@@ -50,7 +50,7 @@ fun RemindersScreen(
     )
 
     val habits by viewModel
-        .allHabits
+        .availableHabits
         .collectAsState(initial = emptyList())
 
     val reminders by viewModel

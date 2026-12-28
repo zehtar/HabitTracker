@@ -28,6 +28,9 @@ data class HabitEntity(
     val priority: String = "IMPORTANT",
 
     @ColumnInfo(defaultValue = "NULL")
-    val streakResetDate: String? = null
+    val streakResetDate: String? = null,
+
+    @ColumnInfo(defaultValue = "''")
+    val createdDate: String = java.time.LocalDate.now().toString()
 
 )
