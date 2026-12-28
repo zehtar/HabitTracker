@@ -187,7 +187,7 @@ class WeeklyPlanViewModel(
         }
     }
 
-    fun approveReport(note: String?, loadRating: String, selfAssessment: Int) {
+    fun approveReport(note: String?, selfAssessment: Int) {
         if (_uiState.value.isTestReport) {
             finishTestReport()
             return
@@ -202,7 +202,6 @@ class WeeklyPlanViewModel(
                 repository.approvePlan(
                     weeklyPlanId = report.plan.id,
                     note = note,
-                    loadRating = loadRating,
                     selfAssessment = selfAssessment
                 )
                 val currentMonday = LocalDate.now().with(DayOfWeek.MONDAY)

@@ -330,13 +330,9 @@ class WeeklyPlanRepository(
     suspend fun approvePlan(
         weeklyPlanId: Int,
         note: String? = null,
-        loadRating: String? = null,
         selfAssessment: Int? = null,
         today: LocalDate = LocalDate.now()
     ) {
-        require(loadRating == null || loadRating in LOAD_RATINGS) {
-            "Неизвестная оценка нагрузки"
-        }
         require(selfAssessment == null || selfAssessment in 1..5) {
             "Самооценка должна быть от 1 до 5"
         }
@@ -356,6 +352,7 @@ class WeeklyPlanRepository(
             val startDate = plan.weekStartDate
             val endDate = plan.weekEndDate
             val planEntries = weeklyPlanEntryDao.getForPlan(weeklyPlanId)
+            val evaluatedTargets = mutableListOf<CategoryPlanTargetEntity>()
 
             categoryPlanDao.getForWeek(weeklyPlanId).forEach { category ->
                 val snapshots = categoryPlanHabitDao.getForCategory(category.id)
@@ -381,7 +378,9 @@ class WeeklyPlanRepository(
                             }
                         }
 
-                    categoryPlanTargetDao.update(target.copy(actualValue = actual))
+                    val evaluated = target.copy(actualValue = actual)
+                    categoryPlanTargetDao.update(evaluated)
+                    evaluatedTargets.add(evaluated)
                 }
             }
 
@@ -389,7 +388,7 @@ class WeeklyPlanRepository(
                 plan.copy(
                     status = APPROVED_STATUS,
                     note = note?.trim()?.takeIf { it.isNotEmpty() },
-                    loadRating = loadRating,
+                    loadRating = calculateWeeklyLoad(evaluatedTargets)?.rating,
                     selfAssessment = selfAssessment
                 )
             )
@@ -401,12 +400,5 @@ class WeeklyPlanRepository(
         const val APPROVED_STATUS = "APPROVED"
 
         val VALID_TYPES = setOf("TIME", "CHECK", "COUNTER")
-        val LOAD_RATINGS = setOf(
-            "STRONG_SHORTAGE",
-            "SHORTAGE",
-            "NORMAL",
-            "ABOVE_NORMAL",
-            "EXCESSIVE"
-        )
     }
 }
