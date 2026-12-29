@@ -1,0 +1,555 @@
+[
+  {
+    "method": "GET",
+    "path": "/api/v1/habit-tracker/sync/changes",
+    "status": 200,
+    "body": {
+      "nextCursor": "a79ec397-f433-4184-9443-7561ba0c6b8d",
+      "hasMore": false,
+      "changes": []
+    }
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/habit-tracker/sync/habits/00000000-0000-4000-8000-000000000001",
+    "status": 200,
+    "body": {
+      "sequence": 1,
+      "version": 1
+    }
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/habit-tracker/sync/habits/00000000-0000-4000-8000-000000000001/days/2026-03-02",
+    "status": 200,
+    "body": {
+      "sequence": 2,
+      "version": 1
+    }
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/habit-tracker/sync/habits/00000000-0000-4000-8000-000000000001/reminders/00000000-0000-4000-8000-000000000003",
+    "status": 200,
+    "body": {
+      "sequence": 3,
+      "version": 1
+    }
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/habit-tracker/sync/thresholds",
+    "status": 200,
+    "body": {
+      "sequence": 4,
+      "version": 1
+    }
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/habit-tracker/sync/weeks/00000000-0000-4000-8000-000000000002",
+    "status": 200,
+    "body": {
+      "sequence": 5,
+      "version": 1
+    }
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/habit-tracker/sync/weeks/00000000-0000-4000-8000-000000000002",
+    "status": 200,
+    "body": {
+      "sequence": 6,
+      "version": 2
+    }
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/habit-tracker/sync/habits/00000000-0000-4000-8000-000000000001",
+    "status": 200,
+    "body": {
+      "sequence": 7,
+      "version": 2
+    }
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/habit-tracker/sync/habits/00000000-0000-4000-8000-000000000001",
+    "status": 200,
+    "body": {
+      "sequence": 8,
+      "version": 3
+    }
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/habit-tracker/sync/habits/00000000-0000-4000-8000-000000000001",
+    "status": 200,
+    "body": {
+      "sequence": 9,
+      "version": 4
+    }
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/habit-tracker/sync/habits/00000000-0000-4000-8000-000000000001/days/2026-03-02",
+    "status": 409,
+    "body": {
+      "error": "day_changed"
+    }
+  },
+  {
+    "method": "PUT",
+    "path": "/api/v1/habit-tracker/sync/habits/00000000-0000-4000-8000-000000000001/days/2026-03-02",
+    "status": 200,
+    "body": {
+      "sequence": 10,
+      "version": 2
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/habit-tracker/sync/ack",
+    "status": 409,
+    "body": {
+      "error": "more_changes"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/habit-tracker/sync/changes?limit=4&cursor=a79ec397-f433-4184-9443-7561ba0c6b8d",
+    "status": 200,
+    "body": {
+      "nextCursor": "b0686e2d-2849-49b5-baf6-319bdf854d35",
+      "hasMore": true,
+      "changes": [
+        {
+          "sequence": 1,
+          "operationId": "00000000-0000-4000-8000-000000000101",
+          "entityType": "Habit",
+          "entityId": "00000000-0000-4000-8000-000000000001",
+          "version": 1,
+          "deleted": false,
+          "payload": {
+            "habit": {
+              "id": "00000000-0000-4000-8000-000000000001",
+              "name": "Unity",
+              "icon": "U",
+              "color": 4294967295,
+              "habitType": "TIME",
+              "guideline": null,
+              "category": "PERSONAL_DEVELOPMENT",
+              "priority": "IMPORTANT",
+              "streakResetDate": null,
+              "createdDate": "2026-03-02",
+              "version": 1,
+              "deleted": false
+            },
+            "transition": null,
+            "finishedPause": null
+          }
+        },
+        {
+          "sequence": 2,
+          "operationId": "00000000-0000-4000-8000-000000000102",
+          "entityType": "DailyEntry",
+          "entityId": "00000000-0000-4000-8000-000000000004",
+          "version": 1,
+          "deleted": false,
+          "payload": {
+            "id": "00000000-0000-4000-8000-000000000004",
+            "habitId": "00000000-0000-4000-8000-000000000001",
+            "date": "2026-03-02",
+            "completed": true,
+            "minutesSpent": 90,
+            "count": 0,
+            "version": 1,
+            "deleted": false
+          }
+        },
+        {
+          "sequence": 3,
+          "operationId": "00000000-0000-4000-8000-000000000103",
+          "entityType": "Reminder",
+          "entityId": "00000000-0000-4000-8000-000000000003",
+          "version": 1,
+          "deleted": false,
+          "payload": {
+            "id": "00000000-0000-4000-8000-000000000003",
+            "habitId": "00000000-0000-4000-8000-000000000001",
+            "hour": 9,
+            "minute": 15,
+            "enabled": true,
+            "repeatType": "DAILY",
+            "requireCompletion": true,
+            "version": 1,
+            "deleted": false
+          }
+        },
+        {
+          "sequence": 4,
+          "operationId": "00000000-0000-4000-8000-000000000104",
+          "entityType": "Thresholds",
+          "entityId": "47db4888-e94a-4473-8dbd-969dedaf1581",
+          "version": 1,
+          "deleted": false,
+          "payload": {
+            "id": 1,
+            "partial": 45,
+            "good": 75,
+            "complete": 100,
+            "version": 1
+          }
+        }
+      ]
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/habit-tracker/sync/changes?limit=4&cursor=b0686e2d-2849-49b5-baf6-319bdf854d35",
+    "status": 200,
+    "body": {
+      "nextCursor": "0da28526-b69f-400b-88ba-06b182fe90ec",
+      "hasMore": true,
+      "changes": [
+        {
+          "sequence": 5,
+          "operationId": "00000000-0000-4000-8000-000000000105",
+          "entityType": "WeeklyPlan",
+          "entityId": "00000000-0000-4000-8000-000000000002",
+          "version": 1,
+          "deleted": false,
+          "payload": {
+            "plan": {
+              "id": "00000000-0000-4000-8000-000000000002",
+              "weekStartDate": "2026-03-02",
+              "weekEndDate": "2026-03-08",
+              "createdAt": "2026-12-28T15:53:35.2345884+00:00",
+              "status": "DRAFT",
+              "note": null,
+              "loadRating": null,
+              "selfAssessment": null,
+              "version": 1,
+              "deleted": false
+            },
+            "categories": [
+              {
+                "id": "82f17835-1722-4124-b0b5-b9346abcb17d",
+                "weeklyPlanId": "00000000-0000-4000-8000-000000000002",
+                "categoryKey": "PERSONAL_DEVELOPMENT",
+                "categoryName": "Личное развитие"
+              }
+            ],
+            "habits": [
+              {
+                "id": "de3918b7-c1db-43aa-9c2f-6df2e6e0ab31",
+                "categoryPlanId": "82f17835-1722-4124-b0b5-b9346abcb17d",
+                "habitId": "00000000-0000-4000-8000-000000000001",
+                "habitName": "Unity",
+                "habitType": "TIME"
+              }
+            ],
+            "targets": [
+              {
+                "id": "891f6067-a226-4c23-91f2-030cc4d11680",
+                "categoryPlanId": "82f17835-1722-4124-b0b5-b9346abcb17d",
+                "targetType": "TIME",
+                "targetValue": 60,
+                "unit": "min",
+                "actualValue": 90
+              }
+            ],
+            "days": [
+              {
+                "id": "00000000-0000-4000-8000-000000000004",
+                "weeklyPlanId": "00000000-0000-4000-8000-000000000002",
+                "habitId": "00000000-0000-4000-8000-000000000001",
+                "date": "2026-03-02",
+                "completed": true,
+                "minutesSpent": 90,
+                "count": 0,
+                "habitType": "TIME"
+              }
+            ],
+            "progress": 100,
+            "load": 150
+          }
+        },
+        {
+          "sequence": 6,
+          "operationId": "00000000-0000-4000-8000-000000000106",
+          "entityType": "WeeklyPlan",
+          "entityId": "00000000-0000-4000-8000-000000000002",
+          "version": 2,
+          "deleted": false,
+          "payload": {
+            "plan": {
+              "id": "00000000-0000-4000-8000-000000000002",
+              "weekStartDate": "2026-03-02",
+              "weekEndDate": "2026-03-08",
+              "createdAt": "2026-12-28T15:53:35.2345884+00:00",
+              "status": "APPROVED",
+              "note": "Пример",
+              "loadRating": "EXCESSIVE",
+              "selfAssessment": 4,
+              "version": 2,
+              "deleted": false
+            },
+            "categories": [
+              {
+                "id": "82f17835-1722-4124-b0b5-b9346abcb17d",
+                "weeklyPlanId": "00000000-0000-4000-8000-000000000002",
+                "categoryKey": "PERSONAL_DEVELOPMENT",
+                "categoryName": "Личное развитие"
+              }
+            ],
+            "habits": [
+              {
+                "id": "de3918b7-c1db-43aa-9c2f-6df2e6e0ab31",
+                "categoryPlanId": "82f17835-1722-4124-b0b5-b9346abcb17d",
+                "habitId": "00000000-0000-4000-8000-000000000001",
+                "habitName": "Unity",
+                "habitType": "TIME"
+              }
+            ],
+            "targets": [
+              {
+                "id": "891f6067-a226-4c23-91f2-030cc4d11680",
+                "categoryPlanId": "82f17835-1722-4124-b0b5-b9346abcb17d",
+                "targetType": "TIME",
+                "targetValue": 60,
+                "unit": "min",
+                "actualValue": 90
+              }
+            ],
+            "days": [
+              {
+                "id": "00000000-0000-4000-8000-000000000004",
+                "weeklyPlanId": "00000000-0000-4000-8000-000000000002",
+                "habitId": "00000000-0000-4000-8000-000000000001",
+                "date": "2026-03-02",
+                "completed": true,
+                "minutesSpent": 90,
+                "count": 0,
+                "habitType": "TIME"
+              }
+            ],
+            "progress": 100,
+            "load": 150
+          }
+        },
+        {
+          "sequence": 7,
+          "operationId": "00000000-0000-4000-8000-000000000107",
+          "entityType": "Habit",
+          "entityId": "00000000-0000-4000-8000-000000000001",
+          "version": 2,
+          "deleted": false,
+          "payload": {
+            "habit": {
+              "id": "00000000-0000-4000-8000-000000000001",
+              "name": "Unity",
+              "icon": "U",
+              "color": 4294967295,
+              "habitType": "TIME",
+              "guideline": null,
+              "category": "PERSONAL_DEVELOPMENT",
+              "priority": "IMPORTANT",
+              "streakResetDate": null,
+              "createdDate": "2026-03-02",
+              "version": 2,
+              "deleted": false
+            },
+            "transition": {
+              "id": "b750ac00-e6a1-4d01-9bc2-4b731a8dcc48",
+              "habitId": "00000000-0000-4000-8000-000000000001",
+              "startDate": "2026-03-10",
+              "endDate": null,
+              "isArchive": false,
+              "completedAtStart": false,
+              "version": 1,
+              "deleted": false
+            },
+            "finishedPause": null
+          }
+        },
+        {
+          "sequence": 8,
+          "operationId": "00000000-0000-4000-8000-000000000108",
+          "entityType": "Habit",
+          "entityId": "00000000-0000-4000-8000-000000000001",
+          "version": 3,
+          "deleted": false,
+          "payload": {
+            "habit": {
+              "id": "00000000-0000-4000-8000-000000000001",
+              "name": "Unity",
+              "icon": "U",
+              "color": 4294967295,
+              "habitType": "TIME",
+              "guideline": null,
+              "category": "PERSONAL_DEVELOPMENT",
+              "priority": "IMPORTANT",
+              "streakResetDate": null,
+              "createdDate": "2026-03-02",
+              "version": 3,
+              "deleted": false
+            },
+            "transition": {
+              "id": "f5dfceb7-88af-4e8c-9e42-e69049347985",
+              "habitId": "00000000-0000-4000-8000-000000000001",
+              "startDate": "2026-03-11",
+              "endDate": null,
+              "isArchive": true,
+              "completedAtStart": false,
+              "version": 1,
+              "deleted": false
+            },
+            "finishedPause": {
+              "id": "b750ac00-e6a1-4d01-9bc2-4b731a8dcc48",
+              "habitId": "00000000-0000-4000-8000-000000000001",
+              "startDate": "2026-03-10",
+              "endDate": "2026-03-10",
+              "isArchive": false,
+              "completedAtStart": false,
+              "version": 2,
+              "deleted": false
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/habit-tracker/sync/changes?limit=4&cursor=0da28526-b69f-400b-88ba-06b182fe90ec",
+    "status": 200,
+    "body": {
+      "nextCursor": "d0819e2b-e516-409a-be30-b7cec62e5383",
+      "hasMore": false,
+      "changes": [
+        {
+          "sequence": 9,
+          "operationId": "00000000-0000-4000-8000-000000000109",
+          "entityType": "Habit",
+          "entityId": "00000000-0000-4000-8000-000000000001",
+          "version": 4,
+          "deleted": false,
+          "payload": {
+            "habit": {
+              "id": "00000000-0000-4000-8000-000000000001",
+              "name": "Unity",
+              "icon": "U",
+              "color": 4294967295,
+              "habitType": "TIME",
+              "guideline": null,
+              "category": "PERSONAL_DEVELOPMENT",
+              "priority": "IMPORTANT",
+              "streakResetDate": null,
+              "createdDate": "2026-03-02",
+              "version": 4,
+              "deleted": false
+            },
+            "transition": {
+              "id": "f5dfceb7-88af-4e8c-9e42-e69049347985",
+              "habitId": "00000000-0000-4000-8000-000000000001",
+              "startDate": "2026-03-11",
+              "endDate": "2026-03-12",
+              "isArchive": true,
+              "completedAtStart": false,
+              "version": 2,
+              "deleted": false
+            },
+            "finishedPause": null
+          }
+        },
+        {
+          "sequence": 10,
+          "operationId": "00000000-0000-4000-8000-000000000111",
+          "entityType": "DailyEntry",
+          "entityId": "00000000-0000-4000-8000-000000000004",
+          "version": 2,
+          "deleted": true,
+          "payload": {
+            "id": "00000000-0000-4000-8000-000000000004",
+            "habitId": "00000000-0000-4000-8000-000000000001",
+            "date": "2026-03-02",
+            "completed": false,
+            "minutesSpent": 0,
+            "count": 0,
+            "version": 2,
+            "deleted": true
+          }
+        }
+      ]
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/api/v1/habit-tracker/sync/weeks/00000000-0000-4000-8000-000000000002",
+    "status": 200,
+    "body": {
+      "plan": {
+        "id": "00000000-0000-4000-8000-000000000002",
+        "weekStartDate": "2026-03-02",
+        "weekEndDate": "2026-03-08",
+        "createdAt": "2026-12-28T15:53:35.2345884+00:00",
+        "status": "APPROVED",
+        "note": "Пример",
+        "loadRating": "EXCESSIVE",
+        "selfAssessment": 4,
+        "version": 2,
+        "deleted": false
+      },
+      "categories": [
+        {
+          "id": "82f17835-1722-4124-b0b5-b9346abcb17d",
+          "weeklyPlanId": "00000000-0000-4000-8000-000000000002",
+          "categoryKey": "PERSONAL_DEVELOPMENT",
+          "categoryName": "Личное развитие"
+        }
+      ],
+      "habits": [
+        {
+          "id": "de3918b7-c1db-43aa-9c2f-6df2e6e0ab31",
+          "categoryPlanId": "82f17835-1722-4124-b0b5-b9346abcb17d",
+          "habitId": "00000000-0000-4000-8000-000000000001",
+          "habitName": "Unity",
+          "habitType": "TIME"
+        }
+      ],
+      "targets": [
+        {
+          "id": "891f6067-a226-4c23-91f2-030cc4d11680",
+          "categoryPlanId": "82f17835-1722-4124-b0b5-b9346abcb17d",
+          "targetType": "TIME",
+          "targetValue": 60,
+          "unit": "min",
+          "actualValue": 90
+        }
+      ],
+      "days": [
+        {
+          "id": "00000000-0000-4000-8000-000000000004",
+          "weeklyPlanId": "00000000-0000-4000-8000-000000000002",
+          "habitId": "00000000-0000-4000-8000-000000000001",
+          "date": "2026-03-02",
+          "completed": true,
+          "minutesSpent": 90,
+          "count": 0,
+          "habitType": "TIME"
+        }
+      ],
+      "progress": 100,
+      "load": 150
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/api/v1/habit-tracker/sync/ack",
+    "status": 200,
+    "body": {
+      "lastSuccessfulSyncUtc": "2026-12-28T15:53:35.8555081+00:00"
+    }
+  }
+]

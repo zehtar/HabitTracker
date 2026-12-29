@@ -25,6 +25,11 @@ android {
     }
 
     buildTypes {
+        create("syncTest") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".synctest"
+            matchingFallbacks += listOf("debug")
+        }
         release {
             optimization {
                 enable = false
@@ -41,6 +46,8 @@ android {
 }
 
 dependencies {
+    add("syncTestImplementation", "com.journeyapps:zxing-android-embedded:4.3.0")
+    add("syncTestImplementation", "com.squareup.okhttp3:okhttp:4.12.0")
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.foundation.layout)
@@ -57,6 +64,7 @@ dependencies {
     implementation(libs.androidx.material3)
     implementation(libs.androidx.ui.graphics)
     testImplementation(libs.junit)
+    testImplementation("com.squareup.okhttp3:okhttp-tls:4.12.0")
     testImplementation("org.json:json:20250517")
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)

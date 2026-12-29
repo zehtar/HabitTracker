@@ -4,6 +4,8 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -109,6 +111,7 @@ fun SettingsScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
     ) {
 
         Text(
@@ -119,6 +122,17 @@ fun SettingsScreen(
             )
         )
 
+        if (context.packageName == "com.example.habittracker.synctest") {
+            SettingsItem(
+                title = "Синхронизация",
+                subtitle = "Тест подключения к Tailap OS",
+                onClick = {
+                    context.startActivity(android.content.Intent().setClassName(
+                        context, "com.example.habittracker.sync.SyncActivity"
+                    ))
+                }
+            )
+        }
         SettingsSection(
             title = "Оформление"
         )
