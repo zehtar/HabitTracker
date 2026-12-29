@@ -22,6 +22,30 @@ data class DirtyKey(@PrimaryKey(autoGenerate = true) val position: Long = 0,
 
 @Dao
 interface SyncMetadataDao {
+    @Query("UPDATE sync_records SET baseline=:data WHERE kind='weeklyPlanThresholds' AND version=:version")
+    suspend fun finishSettings(version: Long, data: String)
+    @Insert suspend fun enqueuePeriod(command: PeriodCommand)
+    @Query("SELECT * FROM sync_transitions WHERE position<=:limit ORDER BY position LIMIT 1")
+    suspend fun nextPeriod(limit: Long): PeriodCommand?
+    @Query("SELECT EXISTS(SELECT 1 FROM sync_transitions WHERE habit=:id)") suspend fun transitioning(id: Int): Boolean
+    @Query("DELETE FROM sync_transitions WHERE position<=:limit") suspend fun closePeriods(limit: Long)
+    @Query("SELECT * FROM sync_dirty WHERE kind='weekly_plans' AND position<=:limit ORDER BY position LIMIT 1")
+    suspend fun nextWeek(limit: Long): DirtyKey?
+    @Query("UPDATE weekly_plans SET status=status WHERE id=:id") suspend fun touchWeek(id: Int)
+    @Query("DELETE FROM sync_dirty WHERE position<=:limit AND kind IN ('category_plans','category_plan_habits','category_plan_targets','weekly_plan_entries')")
+    suspend fun clearChildren(limit: Long)
+    @Query("DELETE FROM sync_dirty WHERE position>:start AND kind IN ('category_plans','category_plan_habits','category_plan_targets','weekly_plan_entries')")
+    suspend fun clearIncomingChildren(start: Long)
+    @Query("UPDATE sync_records SET refreshAlarm=1 WHERE kind='habit_reminders' AND localId IN (SELECT id FROM habit_reminders WHERE habitId=:habit)")
+    suspend fun refreshHabitAlarms(habit: Int)
+    @Query("DELETE FROM weekly_plan_entries WHERE weeklyPlanId=:id") suspend fun dropSnapshots(id: Int)
+    @Query("DELETE FROM category_plans WHERE weeklyPlanId=:id") suspend fun dropGroups(id: Int)
+    @Insert suspend fun addMember(row: com.example.habittracker.data.database.entity.CategoryPlanHabitEntity): Long
+    @Insert suspend fun addSnapshot(row: com.example.habittracker.data.database.entity.WeeklyPlanEntryEntity): Long
+    @Upsert suspend fun upsertPeriod(row: com.example.habittracker.data.database.entity.HabitPauseEntity)
+    @Query("DELETE FROM sync_identity WHERE kind=:kind AND localId=:id") suspend fun unlink(kind: String, id: Int)
+    @Query("DELETE FROM sync_identity WHERE (kind='category_plans' AND localId IN (SELECT id FROM category_plans WHERE weeklyPlanId=:id)) OR (kind='category_plan_habits' AND localId IN (SELECT id FROM category_plan_habits WHERE categoryPlanId IN (SELECT id FROM category_plans WHERE weeklyPlanId=:id))) OR (kind='category_plan_targets' AND localId IN (SELECT id FROM category_plan_targets WHERE categoryPlanId IN (SELECT id FROM category_plans WHERE weeklyPlanId=:id))) OR (kind='weekly_plan_entries' AND localId IN (SELECT id FROM weekly_plan_entries WHERE weeklyPlanId=:id))")
+    suspend fun unlinkWeekChildren(id: Int)
     @Query("SELECT * FROM sync_records WHERE kind=:kind AND localId=:id") suspend fun record(kind: String, id: Int): SyncRecord?
     @Query("SELECT * FROM sync_records WHERE remote=:remote") suspend fun remoteRecord(remote: String): SyncRecord?
     @Query("SELECT * FROM sync_records WHERE request IS NOT NULL LIMIT 1") suspend fun pendingRecord(): SyncRecord?
@@ -153,4 +177,23 @@ val MIGRATION_15_16 = object : Migration(15, 16) {
     override fun migrate(db: SupportSQLiteDatabase) {
         recordSql.forEach { db.execSQL(it) }
     }
+}
+
+@Entity(tableName = "sync_transitions")
+data class PeriodCommand(@PrimaryKey val position: Long, val habit: Int, val local: Int,
+    val action: String, val date: String, val end: String?, val finished: Int?, val completed: Boolean)
+
+internal const val transitionSql = """CREATE TABLE sync_transitions (position INTEGER NOT NULL PRIMARY KEY,
+    habit INTEGER NOT NULL, local INTEGER NOT NULL, action TEXT NOT NULL, date TEXT NOT NULL,
+    end TEXT, finished INTEGER, completed INTEGER NOT NULL)"""
+
+val MIGRATION_16_17 = object : Migration(16, 17) {
+    override fun migrate(db: SupportSQLiteDatabase) = db.execSQL(transitionSql)
+}
+
+internal suspend fun HabitDatabase.trackPeriod(habit: Int, local: Int, action: String,
+    date: String, end: String? = null, finished: Int? = null, completed: Boolean = false) {
+    val dao = syncMetadata()
+    if (dao.origin() == null) return
+    dao.enqueuePeriod(PeriodCommand(dao.boundary(), habit, local, action, date, end, finished, completed))
 }

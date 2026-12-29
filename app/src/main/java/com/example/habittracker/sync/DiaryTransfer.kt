@@ -111,13 +111,18 @@ internal class DiaryTransfer(private val context: Context, private val access: A
                     dao.seedSnapshotRecords(body)
                     dao.checkpoint(received)
                     dao.closeThrough(record.boundary)
+                    dao.closePeriods(record.boundary)
                 }
                 file.delete()
                 acknowledge(received)
             }
             "days" -> {
                 check(previous?.stage == "done")
-                DayExchange(db, api, requireNotNull(previous)).run(context)
+                val settings = ThresholdExchange(dao, thresholds) { old, new ->
+                    db === DatabaseProvider.getDatabase(context) && com.example.habittracker.data.repository.WeeklyPlanEvaluationPreferences
+                        .applyRemote(context, old, new)
+                }
+                DayExchange(db, api, requireNotNull(previous), settings).run(context)
             }
             "finish" -> acknowledge(requireNotNull(previous))
             else -> error("Invalid transfer action")

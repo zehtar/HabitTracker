@@ -42,7 +42,8 @@ internal fun SyncedDay.confirmedBy(change: Change): Boolean {
 
 // Exchange daily entries, habit cards and reminders. A foreign change stops the page without advancing its cursor.
 internal class DayExchange(private val db: HabitDatabase, private val api: BootstrapApi,
-    private val initial: SyncCheckpoint) {
+    private val initial: SyncCheckpoint, private val settings: ThresholdExchange) {
+    private val weeks = WeekExchange(db)
     private val dao = db.syncMetadata()
     private val records = RecordExchange(db, initial)
     private val repository = com.example.habittracker.data.repository.HabitRepository(db)
@@ -121,22 +122,31 @@ internal class DayExchange(private val db: HabitDatabase, private val api: Boots
             db.withTransaction {
                 check(previous == current())
                 page.changes.forEach {
-                    if (it.payload is Day) apply(it) else records.apply(it)
+                    when (val payload = it.payload) {
+                        is Day -> apply(it)
+                        is Thresholds -> settings.apply(it, payload)
+                        is Week -> weeks.apply(it, payload)
+                        else -> records.apply(it)
+                    }
                 }
                 dao.checkpoint(previous.copy(cursor = page.nextCursor))
             }
+            settings.flush()
             if (!page.hasMore) return page.nextCursor
         }
         stop(Failure.MORE)
     }
 
     suspend fun run(context: android.content.Context) {
+        settings.flush()
         val limit = dao.boundary()
         var cursor = pull()
         while (true) {
             val record = db.withTransaction {
                 current()
-                if (dao.pendingDay() == null) records.prepare(limit) else null
+                if (dao.pendingDay() != null) null
+                else records.prepare(limit) ?: if (dao.nextDay(limit) != null) null
+                else (dao.preparePeriod(limit) ?: settings.prepare() ?: weeks.prepare(limit))?.pending(initial)
             }
             if (record != null) {
                 api.put(cursor, record)

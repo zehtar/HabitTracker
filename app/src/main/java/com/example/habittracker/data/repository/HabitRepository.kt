@@ -1,6 +1,7 @@
 package com.example.habittracker.data.repository
 
 import androidx.room.withTransaction
+import com.example.habittracker.data.database.trackPeriod
 import com.example.habittracker.data.database.HabitDatabase
 import com.example.habittracker.data.database.entity.*
 import com.example.habittracker.ui.model.*
@@ -25,7 +26,7 @@ class HabitRepository(
     suspend fun pauseHabit(
         habitId: Int,
         endDate: LocalDate? = null
-    ) {
+    ) = database.withTransaction {
         val today = LocalDate.now()
 
         require(endDate == null || !endDate.isBefore(today)) {
@@ -37,15 +38,16 @@ class HabitRepository(
             date = today.toString()
         )
 
-        if (existingPause != null) return
+        if (existingPause != null) return@withTransaction
 
-        habitPauseDao.insertPause(
+        val local = habitPauseDao.insertPause(
             HabitPauseEntity(
                 habitId = habitId,
                 startDate = today.toString(),
                 endDate = endDate?.toString()
             )
-        )
+        ).toInt()
+        database.trackPeriod(habitId, local, "pause", today.toString(), endDate?.toString())
     }
 
     fun getPausesForHabit(
@@ -70,15 +72,19 @@ class HabitRepository(
         if (archive) {
             if (active?.isArchive == true) return@withTransaction emptyList()
             if (active != null) finishOrdinaryPause(active, today)
-            habitPauseDao.insertPause(HabitPauseEntity(
+            val archiveRow = HabitPauseEntity(
                 habitId = habitId, startDate = today.toString(), isArchive = true,
                 completedAtStart = active == null && habit.isCompleted(
                     habitEntryDao.getEntryForDay(habitId, today.toString())
                 )
-            ))
+            )
+            val local = habitPauseDao.insertPause(archiveRow).toInt()
+            database.trackPeriod(habitId, local, "archive", today.toString(),
+                finished = active?.id, completed = archiveRow.completedAtStart)
         } else {
             if (active?.isArchive != true) return@withTransaction emptyList()
             habitPauseDao.finishPause(active.id, today.toString())
+            database.trackPeriod(habitId, active.id, "restore", today.toString())
         }
         habitReminderDao.getAllRemindersOnce().filter { it.habitId == habitId && it.enabled }
     }
@@ -87,15 +93,18 @@ class HabitRepository(
         habits.filterNot { it.id in ids }
     }
 
-    suspend fun resumeHabit(habitId: Int) {
+    suspend fun resumeHabit(habitId: Int) = database.withTransaction {
         val today = LocalDate.now()
 
         val activePause = habitPauseDao.getActivePause(
             habitId = habitId,
             date = today.toString()
-        ) ?: return
+        ) ?: return@withTransaction
 
-        if (!activePause.isArchive) finishOrdinaryPause(activePause, today)
+        if (!activePause.isArchive) {
+            finishOrdinaryPause(activePause, today)
+            database.trackPeriod(habitId, activePause.id, "resume", today.toString())
+        }
     }
 
     private suspend fun finishOrdinaryPause(activePause: HabitPauseEntity, today: LocalDate) {

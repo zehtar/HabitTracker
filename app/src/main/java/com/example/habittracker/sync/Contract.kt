@@ -6,6 +6,7 @@ import java.time.format.DateTimeFormatter
 import java.util.UUID
 
 internal enum class Failure(val messageRu: String) {
+    REPORT("Итоги недели на ПК отличаются. Обмен остановлен, локальный отчёт сохранён."),
     SIZE("Размер снимка превышает лимит сервера."),
     NONEMPTY("Профиль занят. Для переноса нужен отдельный пустой тестовый профиль. Не очищайте рабочую базу."),
     PREVIEW("Нужна новая предварительная проверка."),

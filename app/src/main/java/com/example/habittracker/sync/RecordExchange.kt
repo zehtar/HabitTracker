@@ -13,12 +13,14 @@ private const val ALARM = "habit_reminders"
 
 internal suspend fun SyncMetadataDao.seedSnapshotRecords(body: Frozen) {
     val ids = links().associateBy { it.remote }
-    for (kind in listOf(CARD, ALARM)) {
+    saveRecord(SyncRecord(SETTINGS, 1, THRESHOLDS, 1, body.data.getJSONObject(SETTINGS).toString()))
+    for (kind in listOf(CARD, ALARM, "habit_pauses", "weekly_plans")) {
         seedRecords(body.data.getJSONArray(kind).objects().map { row ->
             val remote = row.getString("id")
             val identity = ids.getValue(remote)
             check(identity.kind == kind)
-            SyncRecord(kind, identity.localId, remote, 1, row.toString())
+            SyncRecord(kind, identity.localId, remote, 1,
+                if (kind == "habit_pauses") row.getString("habitId") else row.toString())
         })
     }
 }
@@ -51,14 +53,18 @@ internal fun SyncRecord.alarmEdit(key: DirtyKey, alarm: HabitReminderEntity?): S
     return freeze(key, fields.put("deleted", key.removed))
 }
 
-private fun SyncRecord.pending(state: SyncCheckpoint): Pending {
-    val card = kind == CARD
-    val path = if (card) "$ROOT/habits/$remote"
-        else "$ROOT/habits/${JSONObject(baseline).getString("habitId")}/reminders/$remote"
+internal fun SyncRecord.pending(state: SyncCheckpoint): Pending {
+    val (type, path) = when (kind) {
+        CARD -> "Habit" to "$ROOT/habits/$remote"
+        ALARM -> "Reminder" to "$ROOT/habits/${JSONObject(baseline).getString("habitId")}/reminders/$remote"
+        "weekly_plans" -> "WeeklyPlan" to "$ROOT/weeks/$remote"
+        SETTINGS -> "Thresholds" to "$ROOT/thresholds"
+        else -> stop(Failure.FORMAT)
+    }
     val body = requireNotNull(request)
-    return Pending(history = state.source, device = state.device, kind = if (card) "Habit" else "Reminder",
-        remote = remote, operation = JSONObject(body).getString("operationId"), baseVersion = version,
-        path = path, body = body)
+    return Pending(history = state.source, device = state.device, kind = type,
+        remote = remote, operation = JSONObject(body).getString("operationId"),
+        baseVersion = version, path = path, body = body)
 }
 
 internal class RecordExchange(private val db: HabitDatabase, private val state: SyncCheckpoint) {
@@ -116,8 +122,8 @@ internal class RecordExchange(private val db: HabitDatabase, private val state: 
         val baseline: JSONObject
         when (val payload = change.payload) {
             is Habit -> {
-                if (change.deleted || payload.transition != null || payload.finishedPause != null ||
-                    !payload.periods.isNullOrEmpty()) stop(Failure.MORE)
+                if (change.deleted) stop(Failure.MORE)
+                db.applyPeriods(payload, previous, remote)
                 val entity = HabitEntity(previous?.localId ?: 0, payload.name, payload.icon, payload.color,
                     payload.type, payload.guideline, payload.category, payload.priority, payload.reset?.toString(),
                     payload.created.toString())
@@ -128,7 +134,7 @@ internal class RecordExchange(private val db: HabitDatabase, private val state: 
                         old.getString("createdDate") != entity.createdDate ||
                         (if (old.isNull("streakResetDate")) "" else old.getString("streakResetDate")) != entity.streakResetDate.orEmpty()) stop(Failure.CONFLICT)
                 }
-                if (own != null) verifyFields(fields, own.getJSONObject("fields"))
+                if (own?.optString("action") == "save") verifyFields(fields, own.getJSONObject("fields"))
                 if (previous == null) id = dao.insertCard(entity).toInt()
                 else {
                     id = previous.localId

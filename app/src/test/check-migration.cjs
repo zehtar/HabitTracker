@@ -8,8 +8,8 @@ db.exec("insert into habits(id,name,icon,color) values(1,'Synthetic','T',42)");
 const before=q("select * from habits");
 db.exec(fs.readFileSync("app/build/bootstrap-check/migration.sql","utf8"));
 assert.deepEqual(before,q("select * from habits"));
-const expected=new DatabaseSync(":memory:");create(expected,16);
-for(const e of schema(16)){const pragma="pragma table_info("+e.tableName+")";assert.deepEqual(q(pragma),expected.prepare(pragma).all())}
+const expected=new DatabaseSync(":memory:");create(expected,17);
+for(const e of schema(17)){const pragma="pragma table_info("+e.tableName+")";assert.deepEqual(q(pragma),expected.prepare(pragma).all())}
 db.exec("insert into sync_origin values(1,'test',45,75,100); update habits set name='A' where id=1");
 const boundary=q("select * from sync_dirty")[0].position;
 db.exec("begin; delete from habits where id=1; rollback");

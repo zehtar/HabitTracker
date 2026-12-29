@@ -141,6 +141,13 @@ internal fun TrialPanel() {
     DisposableEffect(Unit) { onDispose { session?.close() } }
     Text("Репетиция без сети", style = MaterialTheme.typography.titleLarge)
     Text("Дневник и сервер имитируются в памяти. Привязка и данные приложения не используются.")
+    OutlinedButton(onClick = {
+        busy = true
+        scope.launch {
+            try { info = withContext(Dispatchers.IO) { checkExtensions(context) } }
+            finally { busy = false }
+        }
+    }, enabled = !busy) { Text("Проверить планы, паузы и пороги") }
     if (info.isNotEmpty()) Text(info)
     val current = session
     if (current == null) {

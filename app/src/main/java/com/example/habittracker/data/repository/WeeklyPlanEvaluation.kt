@@ -45,6 +45,14 @@ object WeeklyPlanEvaluationPreferences {
             .getOrDefault(WeeklyPlanThresholds())
     }
 
+    @Synchronized
+    internal fun applyRemote(context: Context, expected: WeeklyPlanThresholds, value: WeeklyPlanThresholds): Boolean {
+        if (get(context) !in setOf(expected, value)) return false
+        return context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putInt(PARTIAL, value.partial).putInt(GOOD, value.good).putInt(COMPLETE, value.complete).commit()
+    }
+
+    @Synchronized
     fun save(context: Context, thresholds: WeeklyPlanThresholds) {
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit()

@@ -144,6 +144,7 @@ object BackupManager {
             }
             check(pendingDay() == null) { "Сначала завершите обмен отметками" }
             check(pendingRecord() == null) { "Сначала завершите обмен карточками и напоминаниями" }
+            closePeriods(Long.MAX_VALUE)
             forgetRecords()
             forgetDays()
             forgetCheckpoint()

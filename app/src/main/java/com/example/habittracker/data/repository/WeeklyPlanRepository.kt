@@ -92,6 +92,7 @@ class WeeklyPlanRepository(
 
     private suspend fun populateDraft(plan: WeeklyPlanEntity) {
         check(plan.status == DRAFT_STATUS)
+        database.syncMetadata().touchWeek(plan.id)
         val planId = plan.id
         val archived = database.habitPauseDao().archivedIds()
         val habits = habitDao.getAllHabitsOnce().filterNot { it.id in archived }
@@ -201,6 +202,7 @@ class WeeklyPlanRepository(
         database.withTransaction {
             val owner = weeklyPlanDao.getForCategory(categoryPlanId)
             require(owner?.status == DRAFT_STATUS) { "Цели утверждённого плана нельзя менять" }
+            database.syncMetadata().touchWeek(requireNotNull(owner).id)
             categoryPlanTargetDao.deleteForCategory(categoryPlanId)
             if (targets.isNotEmpty()) {
                 categoryPlanTargetDao.insertAll(

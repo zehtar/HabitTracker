@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.Flow
 interface HabitPauseDao {
 
     @Insert
-    suspend fun insertPause(pause: HabitPauseEntity)
+    suspend fun insertPause(pause: HabitPauseEntity): Long
 
     @Query("""
         SELECT * FROM habit_pauses
