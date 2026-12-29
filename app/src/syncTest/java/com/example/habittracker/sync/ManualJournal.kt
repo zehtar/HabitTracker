@@ -34,10 +34,11 @@ internal suspend fun exchange(api: Exchange, journal: Journal): OffsetDateTime {
         stop(Failure.MORE)
     }
     var cursor = pull()
-    journal.pending()?.let { op ->
+    while (true) {
+        val op = journal.pending() ?: break
         api.put(cursor, op)
         cursor = pull()
-        if (journal.pending() != null) stop(Failure.MORE)
+        if (journal.pending()?.operation == op.operation) stop(Failure.MORE)
     }
     return api.acknowledge(cursor)
 }
@@ -50,7 +51,7 @@ internal class ManualJournal(private val db: QueueDatabase, private val state: H
     override suspend fun cursor() = dao.history(id)?.cursor
     override suspend fun pending(): Pending? {
         val op = queue.next()
-        if (op == null && dao.queue(id).isNotEmpty()) stop(Failure.CONFLICT)
+        if (op != dao.queue(id).firstOrNull()) stop(Failure.CONFLICT)
         return op
     }
 
@@ -67,40 +68,84 @@ internal class ManualJournal(private val db: QueueDatabase, private val state: H
         }
     }
 
+    private val sample = Sample(state)
+    private val projection = SampleProjection(dao, sample)
+
+    suspend fun prepareSample() = db.withTransaction {
+        if (dao.history(id) == null) dao.start(state)
+        if (dao.find(id, "Habit", sample.habit) != null) return@withTransaction
+        if (pending() != null) stop(Failure.MORE)
+        val local = dao.insertHabit(sample.card).toInt()
+        sample.ids.forEach { (kind, remote) ->
+            dao.link(Link(id, kind, if (kind == "Habit") local else 1, remote, 0, false))
+        }
+        val link = requireNotNull(dao.find(id, "Habit", sample.habit))
+        sample.commands(link).forEach { dao.enqueue(it) }
+    }
+
     suspend fun describe(): String {
-        val mapping = link() ?: return ""
-        val name = if (mapping.deleted) "Удалена на ПК" else dao.habit(mapping.localId)?.name
-        return "$name · версия ${mapping.version} · в очереди ${dao.queue(id).size}"
+        val mapping = link()
+        val batch = dao.find(id, "Habit", sample.habit)
+        if (mapping == null && batch == null) return ""
+        val lines = mutableListOf<String>()
+        mapping?.let {
+            val name = if (it.deleted) "Удалена на ПК" else dao.habit(it.localId)?.name
+            lines += "$name · версия ${it.version}"
+        }
+        val count = dao.queue(id).size
+        lines += "В очереди — $count"
+        if (batch != null) {
+            if (count > 0) lines += "Тест недели · обмен не завершён"
+            else {
+                val live = dao.liveDay()?.minutesSpent
+                val snapshot = dao.snapshots().singleOrNull()?.minutesSpent
+                val actual = dao.goals().singleOrNull()?.actualValue
+                val metrics = dao.metrics()
+                val periods = dao.periods(batch.localId)
+                val alarm = dao.alarm()
+                val ok = live == 60 && snapshot == 90 && actual == 90 &&
+                    dao.plan()?.status == "APPROVED" && metrics == TestMetrics(1, 45, 75, 100, 100, 150) &&
+                    alarm?.hour == 9 && alarm.minute == 15 && alarm.enabled &&
+                    periods.size == 2 && periods.all { it.endDate != null } && periods.count { it.isArchive } == 1
+                lines += if (ok) "Тест недели пройден" else "Данные отличаются от контрольных"
+                lines += "День — $live мин · снимок — $snapshot мин"
+                lines += "Прогресс — ${metrics?.progress}% · нагрузка — ${metrics?.load}%"
+            }
+        }
+        return lines.joinToString("\n")
     }
 
     override suspend fun accept(previous: String?, page: Page, raw: String) {
         val rows = JSONObject(raw).getJSONArray("changes")
-        val queued = pending()
-        val first = page.changes.firstOrNull()
-        if (queued != null && first != null && first.id.toString() == id && first.payload is Habit &&
-            queued.operation != first.operationId.toString()) {
-            queue.conflict(queued, rows.getJSONObject(0).toString(), first.version)
-            stop(Failure.CONFLICT)
-        }
         queue.commitPage(previous, page.nextCursor) {
-            page.changes.forEach { change ->
-                val data = change.payload
-                if (change.id.toString() != id || data !is Habit || data.transition != null ||
-                    data.finishedPause != null) stop(Failure.FOREIGN)
-                val mapping = this@ManualJournal.link() ?: stop(Failure.FOREIGN)
-                val local = pending()
+            page.changes.forEachIndexed { index, change ->
+                val kind = change.payload.kind
+                val remote = change.id.toString()
+                val mapping = find(id, kind, remote) ?: stop(Failure.FOREIGN)
                 if (change.version != mapping.version + 1) stop(Failure.HISTORY)
-                if (local != null && local.operation != change.operationId.toString()) {
-                    stop(Failure.CONFLICT)
+                val local = dao.queue(id).firstOrNull { it.kind == kind && it.remote == remote }
+                if (local != null) {
+                    if (local.operation != change.operationId.toString()) {
+                        throw Collision(local, rows.getJSONObject(index).toString(), change.version)
+                    }
+                    queue.confirmOwn(local, change.version)
                 }
-                if (local != null) queue.confirmOwn(local, change.version)
-                if (!change.deleted) {
-                    check(editHabit(HabitEntity(mapping.localId, data.name, data.icon, data.color, data.type,
-                        data.guideline, data.category, data.priority, data.reset?.toString(), data.created.toString())) == 1)
-                }
+                projection.apply(change, mapping)
                 check(updateLink(mapping.copy(version = change.version, deleted = change.deleted)) == 1)
             }
         }
+    }
+
+    private class Collision(val op: Pending, val body: String, val version: Long) : Exception()
+
+    suspend fun recordConflict(error: Exception): Nothing {
+        if (error !is Collision) throw error
+        db.withTransaction {
+            val op = error.op
+            if (dao.blocked(op.operation) == null)
+                dao.conflict(Conflict(op.operation, id, op.body, error.body, error.version))
+        }
+        stop(Failure.CONFLICT)
     }
 }
 
@@ -110,14 +155,16 @@ internal class ManualStore(private val context: Context, private val access: Acc
     val last get() = prefs.getString(key, null)
     suspend fun run(action: String): String {
         check(context.packageName == "com.example.habittracker.synctest")
-        val db = Room.databaseBuilder(context, QueueDatabase::class.java, "manual-$key.db").build()
+        val db = Room.databaseBuilder(context, QueueDatabase::class.java, "manual-$key.db").addMigrations(metricsMigration).build()
         return try {
             val journal = ManualJournal(db, History(key, access.device.toString(), null))
             when (action) {
                 "prepare" -> journal.prepare()
+                "sample" -> journal.prepareSample()
                 "send" -> {
                     check(journal.cursor() != null || journal.pending() != null)
-                    val stamp = exchange(HomeTransport().exchangeFor(access), journal)
+                    val stamp = try { exchange(HomeTransport().exchangeFor(access), journal) }
+                    catch (e: Exception) { journal.recordConflict(e) }
                     prefs.edit().putString(key, stamp.toString()).apply()
                 }
             }

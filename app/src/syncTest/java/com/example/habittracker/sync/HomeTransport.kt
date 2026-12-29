@@ -50,8 +50,8 @@ internal class HomeTransport : Transport {
         }
 
         override fun put(cursor: String, op: Pending) {
-            require(op.device == access.device.toString() && op.kind == "Habit")
-            require(op.path == "/api/v1/habit-tracker/sync/habits/" + op.remote.uuid())
+            require(op.device == access.device.toString())
+            op.validatePath()
             val body = op.body.toRequestBody("application/json; charset=utf-8".toMediaType())
             val response = send(access.endpoint, request(access.endpoint.origin + op.path)
                 .header("X-Sync-Cursor", cursor).put(body).build(), false)

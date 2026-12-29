@@ -86,7 +86,7 @@ internal class QueueLab(private val context: Context) {
             } finally { old.close() }
         }
         val db = Room.databaseBuilder(context, QueueDatabase::class.java, file)
-            .addMigrations(queueMigration).build()
+            .addMigrations(queueMigration, metricsMigration).build()
         return try { action(db) } finally { db.close() }
     }
 

@@ -128,14 +128,19 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun manual(send: Boolean) {
+    fun manual(send: Boolean, sample: Boolean = false) {
         val saved = access ?: return
         runCheck {
             status = if (send) "Обмен…" else "Подготовка…"
             detail = "Только отдельная тестовая база."
-            refreshManual(saved, if (send) "send" else "prepare")
-            status = if (send) "Тестовая запись синхронизирована" else "Операция в очереди"
-            detail = if (send) "ПК подтвердил получение." else "Данные пока не отправлены."
+            try {
+                refreshManual(saved, if (send) "send" else if (sample) "sample" else "prepare")
+            } catch (e: Stopped) {
+                refreshManual(saved, "read")
+                throw e
+            }
+            status = if (send) "Обмен завершён" else if (sample) "Тест недели подготовлен" else "Операция в очереди"
+            detail = if (send) "ПК подтвердил получение." else "Проверьте очередь перед отправкой."
         }
     }
 
@@ -250,13 +255,16 @@ private fun SyncScreen(onBack: () -> Unit) {
                         OutlinedButton(onClick = { model.manual(false) }, enabled = !model.busy) {
                             Text(if (model.ready) "Подготовить правку" else "Создать тестовую привычку")
                         }
+                        OutlinedButton(onClick = { model.manual(false, sample = true) }, enabled = !model.busy) {
+                            Text("Подготовить тест недели")
+                        }
                         Button(onClick = { confirm = true }, enabled = !model.busy && model.ready) {
-                            Text("Синхронизировать тестовую запись")
+                            Text("Синхронизировать")
                         }
                         if (confirm) AlertDialog(
                             onDismissRequest = { confirm = false },
                             title = { Text("Обмен с тестовым сервером?") },
-                            text = { Text("ПК — ${model.address}\n\nПодтвердите, что выбран тестовый профиль. Приложение прочитает журнал, отправит подготовленную карточку и подтвердит обмен. Записи личного дневника не передаются.") },
+                            text = { Text("ПК — ${model.address}\n\nПодтвердите, что выбран тестовый профиль. Приложение прочитает журнал, отправит очередь тестовых данных (включая пороги 45/75/100, если подготовлена неделя) и подтвердит обмен. Записи личного дневника не передаются.") },
                             confirmButton = { TextButton(onClick = { confirm = false; model.manual(true) }) { Text("Подтверждаю") } },
                             dismissButton = { TextButton(onClick = { confirm = false }) { Text("Отмена") } }
                         )
