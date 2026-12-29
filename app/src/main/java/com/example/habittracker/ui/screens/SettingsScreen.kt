@@ -38,6 +38,14 @@ fun SettingsScreen(
 
     val scope = rememberCoroutineScope()
 
+    var snapshotReport by remember { mutableStateOf<String?>(null) }
+    var preparing by remember { mutableStateOf(false) }
+    snapshotReport?.let { report ->
+        AlertDialog(onDismissRequest = { snapshotReport = null },
+            title = { Text("Проверка дневника") }, text = { Text(report) },
+            confirmButton = { TextButton(onClick = { snapshotReport = null }) { Text("Закрыть") } })
+    }
+
     var savedThresholds by remember { mutableStateOf(WeeklyPlanEvaluationPreferences.get(context)) }
     var showThresholdDialog by remember { mutableStateOf(false) }
     var partialThreshold by remember { mutableStateOf(savedThresholds.partial.toString()) }
@@ -122,6 +130,24 @@ fun SettingsScreen(
             )
         )
 
+        SettingsItem(
+            title = "Подготовка к синхронизации",
+            subtitle = if (preparing) "Проверяем дневник…" else "Проверить размер и связи без отправки на ПК",
+            onClick = {
+                if (!preparing) scope.launch {
+                    preparing = true
+                    try {
+                        snapshotReport = com.example.habittracker.sync.inspectLocalDiary(context.applicationContext)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        snapshotReport = "Не удалось подготовить снимок. Передачи данных не было."
+                    } finally {
+                        preparing = false
+                    }
+                }
+            }
+        )
         if (context.packageName == "com.example.habittracker.synctest") {
             SettingsItem(
                 title = "Синхронизация",

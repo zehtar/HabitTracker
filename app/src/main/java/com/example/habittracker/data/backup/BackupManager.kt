@@ -137,6 +137,12 @@ object BackupManager {
     }
 
     private suspend fun clearTables(database: HabitDatabase) {
+        // Replacement starts a different history even if local integer IDs match.
+        database.syncMetadata().apply {
+            forgetOrigin()
+            forgetLinks()
+            forgetChanges()
+        }
         database.weeklyPlanEntryDao().deleteAll()
         database.categoryPlanTargetDao().deleteAll()
         database.categoryPlanHabitDao().deleteAll()

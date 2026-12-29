@@ -63,7 +63,7 @@ interface QueueDao {
     @Query("SELECT * FROM sync_conflicts WHERE operation=:id") suspend fun blocked(id: String): Conflict?
 }
 
-// Only compiled into syncTest. The production database and its migrations stay at 12.
+// Only compiled into syncTest. This isolated schema has its own migration chain from Room 12.
 @Database(entities = [HabitEntity::class, HabitEntryEntity::class, HabitReminderEntity::class,
     HabitPauseEntity::class, WeeklyPlanEntity::class, CategoryPlanEntity::class,
     CategoryPlanTargetEntity::class, CategoryPlanHabitEntity::class, WeeklyPlanEntryEntity::class,

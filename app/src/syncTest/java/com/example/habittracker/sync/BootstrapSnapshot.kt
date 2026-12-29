@@ -8,11 +8,6 @@ import org.json.JSONObject
 import java.security.MessageDigest
 import java.util.UUID
 
-internal val tables = mapOf("habits" to "habits", "entries" to "habit_entries",
-    "reminders" to "habit_reminders", "pauses" to "habit_pauses", "weeklyPlans" to "weekly_plans",
-    "categoryPlans" to "category_plans", "categoryTargets" to "category_plan_targets",
-    "categoryHabits" to "category_plan_habits", "weeklyPlanEntries" to "weekly_plan_entries")
-
 // No file picker or production database is connected to this source.
 internal fun artificialDiary(minutes: Int) = BackupManager.BackupData(
     listOf(HabitEntity(1, "Unity", "U", 4294967295L, category = "Skills",
@@ -30,46 +25,7 @@ internal fun artificialDiary(minutes: Int) = BackupManager.BackupData(
     listOf(WeeklyPlanEntryEntity(1, 1, 1, "2026-03-02", "TIME", true, 90, 0),
         WeeklyPlanEntryEntity(2, 1, 99, "2026-03-02", "TIME", true, 10, 0)))
 
-internal fun JSONArray.objects() = List(length()) { getJSONObject(it) }
 
-internal fun buildSnapshot(source: UUID, operation: UUID, links: JSONObject,
-    diary: BackupManager.BackupData, thresholds: WeeklyPlanThresholds): String {
-    val input = BackupManager.encode(diary, thresholds)
-    require(BackupManager.decode(input.toString()).data == diary)
-    val data = JSONObject()
-    val refs = mapOf("habitId" to "habits", "weeklyPlanId" to "weekly_plans",
-        "categoryPlanId" to "category_plans")
-    fun remote(table: String, local: Int): String {
-        require(local > 0)
-        val key = "$source:$table:$local"
-        if (!links.has(key)) links.put(key, UUID.randomUUID().toString())
-        return links.getString(key).uuid().toString()
-    }
-    val historical = sortedSetOf<String>()
-    val live = diary.habits.map { it.id }.toSet()
-    for ((name, table) in tables) {
-        val array = input.getJSONArray(name)
-        for (row in array.objects()) {
-            row.put("id", remote(table, row.getInt("id")))
-            for ((field, parent) in refs) if (row.has(field)) {
-                val local = row.getInt(field)
-                val uuid = remote(parent, local)
-                if (field == "habitId" && local !in live) {
-                    require(name == "categoryHabits" || name == "weeklyPlanEntries")
-                    historical.add(uuid)
-                }
-                row.put(field, uuid)
-            }
-        }
-        data.put(table, array)
-    }
-    val keys = links.keys().asSequence().filter { it.startsWith("$source:") }.toList()
-    require(keys.map { links.getString(it).uuid() }.toSet().size == keys.size)
-    data.put("weeklyPlanThresholds", input.getJSONObject("weeklyPlanThresholds"))
-    return JSONObject().put("schema", 1).put("sourceId", source.toString())
-        .put("importId", operation.toString()).put("historicalHabitIds", JSONArray(historical))
-        .put("data", data).toString()
-}
 
 internal class Frozen(val text: String) {
     val bytes = text.toByteArray(Charsets.UTF_8)

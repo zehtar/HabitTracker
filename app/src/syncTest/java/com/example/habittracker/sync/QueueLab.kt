@@ -3,7 +3,7 @@ package com.example.habittracker.sync
 import android.content.Context
 import androidx.room.Room
 import androidx.room.withTransaction
-import com.example.habittracker.data.database.HabitDatabase
+
 import com.example.habittracker.data.database.entity.HabitEntity
 import org.json.JSONObject
 import java.util.UUID
@@ -79,15 +79,14 @@ internal class QueueLab(private val context: Context) {
 
     private suspend fun <T> open(action: suspend (QueueDatabase) -> T): T {
         check(context.packageName == "com.example.habittracker.synctest")
-        if (!context.getDatabasePath(file).exists()) {
-            val old = Room.databaseBuilder(context, HabitDatabase::class.java, file).build()
-            try {
-                old.habitDao().upsertHabit(HabitEntity(id = 1, name = "Контроль", icon = "A", color = 0))
-            } finally { old.close() }
-        }
         val db = Room.databaseBuilder(context, QueueDatabase::class.java, file)
             .addMigrations(queueMigration, metricsMigration).build()
-        return try { action(db) } finally { db.close() }
+        return try {
+            if (db.operations().habit(1) == null) {
+                db.operations().insertHabit(HabitEntity(id = 1, name = "Контроль", icon = "A", color = 0))
+            }
+            action(db)
+        } finally { db.close() }
     }
 
     suspend fun count() = if (!context.getDatabasePath(file).exists()) 0 else

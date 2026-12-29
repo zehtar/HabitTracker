@@ -17,13 +17,14 @@ import com.example.habittracker.data.database.entity.*
         CategoryPlanEntity::class,
         CategoryPlanTargetEntity::class,
         CategoryPlanHabitEntity::class,
-        WeeklyPlanEntryEntity::class
+        WeeklyPlanEntryEntity::class, SyncOrigin::class, SyncIdentity::class, DirtyKey::class
     ],
-    version = 12,
+    version = 13,
     exportSchema = true
 )
 abstract class HabitDatabase : RoomDatabase() {
 
+    abstract fun syncMetadata(): SyncMetadataDao
     abstract fun habitDao(): HabitDao
     abstract fun habitEntryDao(): HabitEntryDao
     abstract fun habitReminderDao(): HabitReminderDao
