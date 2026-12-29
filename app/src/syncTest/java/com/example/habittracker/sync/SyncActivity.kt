@@ -149,6 +149,20 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    var audit by mutableStateOf("")
+        private set
+
+    fun inspectCopy(uri: android.net.Uri) = runCheck {
+        audit = "Проверка копии…"
+        try {
+            audit = withContext(Dispatchers.IO) { rehearse(getApplication(), uri) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            audit = "Не удалось восстановить копию в памяти. Дневник не изменён."
+        }
+    }
+
     fun scanError(message: String) { detail = message }
 
     fun scanned(raw: String) {
@@ -206,6 +220,9 @@ private fun SyncScreen(onBack: () -> Unit) {
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
         if (allowed) scanning = true
         else model.scanError("Для сканирования разрешите доступ к камере в настройках Android.")
+    }
+    val openCopy = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) model.inspectCopy(uri)
     }
     BackHandler(enabled = scanning || model.busy) { if (scanning) scanning = false }
     Surface(Modifier.fillMaxSize()) {
@@ -279,6 +296,13 @@ private fun SyncScreen(onBack: () -> Unit) {
                             dismissButton = { TextButton(onClick = { confirm = false }) { Text("Отмена") } }
                         )
                     }
+                    HorizontalDivider()
+                    Text("Проверка копии", style = MaterialTheme.typography.titleLarge)
+                    Text("Выберите локальный файл .habit до 8 МиБ. Проверка выполняется в памяти без замены дневника и отправки на ПК.")
+                    OutlinedButton(onClick = { openCopy.launch("*/*") }, enabled = !model.busy && !model.labBusy) {
+                        Text("Проверить копию .habit")
+                    }
+                    if (model.audit.isNotEmpty()) Text(model.audit)
                     HorizontalDivider()
                     Text("Имитатор очереди", style = MaterialTheme.typography.titleLarge)
                     Text("Ожидают в тестовой базе — ${model.pendingCount ?: "…"}")
