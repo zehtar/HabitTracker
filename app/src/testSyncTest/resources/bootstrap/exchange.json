@@ -1,0 +1,46 @@
+{
+  "preview": {
+    "importId": "00000000-0000-4000-8000-000000000020",
+    "sha256": "72df8ca593232a9b953e92a6d60a37afe5e10fd6d6453a1d2250e24bdd3961db",
+    "counts": {
+      "habits": 1,
+      "habit_entries": 1,
+      "habit_reminders": 1,
+      "habit_pauses": 2,
+      "weekly_plans": 1,
+      "category_plans": 1,
+      "category_plan_targets": 1,
+      "category_plan_habits": 2,
+      "weekly_plan_entries": 2,
+      "weeklyPlanThresholds": 1
+    },
+    "historicalHabits": 1,
+    "ready": true
+  },
+  "commitHeaders": {
+    "X-Import-SHA256": "72df8ca593232a9b953e92a6d60a37afe5e10fd6d6453a1d2250e24bdd3961db",
+    "X-Confirm-Import": "00000000-0000-4000-8000-000000000020"
+  },
+  "receipt": {
+    "importId": "00000000-0000-4000-8000-000000000020",
+    "sha256": "72df8ca593232a9b953e92a6d60a37afe5e10fd6d6453a1d2250e24bdd3961db",
+    "counts": {
+      "habits": 1,
+      "habit_entries": 1,
+      "habit_reminders": 1,
+      "habit_pauses": 2,
+      "weekly_plans": 1,
+      "category_plans": 1,
+      "category_plan_targets": 1,
+      "category_plan_habits": 2,
+      "weekly_plan_entries": 2,
+      "weeklyPlanThresholds": 1
+    },
+    "version": 1,
+    "nextCursor": "00000000-0000-4000-8000-000000000035",
+    "lastSequence": 5
+  },
+  "nonempty": {
+    "error": "profile_not_empty"
+  }
+}

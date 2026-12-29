@@ -81,7 +81,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         runCheck {
             access = withContext(Dispatchers.IO) { vault.load() }
             address = access?.endpoint?.origin
-            access?.let { refreshManual(it, "read") }
+            access?.let { refreshManual(it, "read"); refreshBootstrap(it, "read") }
             if (address != null) {
                 status = "Привязано"
                 detail = "После запуска доступ ещё не проверялся."
@@ -149,6 +149,29 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    internal var bootstrap by mutableStateOf(BootstrapView())
+        private set
+
+    private suspend fun refreshBootstrap(saved: Access, action: String) {
+        bootstrap = withContext(Dispatchers.IO) { BootstrapStore(getApplication(), saved).run(action) }
+    }
+
+    fun transfer(action: String) {
+        val saved = access ?: return
+        runCheck {
+            status = "Тест переноса…"
+            detail = "Только искусственные данные."
+            try {
+                refreshBootstrap(saved, action)
+            } catch (e: Exception) {
+                refreshBootstrap(saved, "read")
+                throw e
+            }
+            status = "Тест переноса"
+            detail = bootstrap.text.substringBefore('\n')
+        }
+    }
+
     var audit by mutableStateOf("")
         private set
 
@@ -185,6 +208,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         runCheck {
             status = "Привязка…"
             detail = "Проверяем сертификат и приглашение."
+            if (bootstrap.stage in setOf("sending", "received")) stop(Failure.MORE)
             val registered = withContext(Dispatchers.IO) {
                 diagnostics.pair(request).also { vault.save(it, lostKey) }
             }
@@ -193,6 +217,8 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
             address = registered.endpoint.origin
             ready = false
             report = ManualReport()
+            bootstrap = BootstrapView()
+            refreshBootstrap(registered, "read")
             refreshManual(registered, "read")
             probe(registered)
         }
@@ -266,10 +292,11 @@ private fun SyncScreen(onBack: () -> Unit) {
                                 scanning = true
                             else -> permission.launch(Manifest.permission.CAMERA)
                         }
-                    }, enabled = !model.busy, modifier = Modifier.fillMaxWidth()) {
+                    }, enabled = !model.busy && model.bootstrap.stage !in setOf("sending", "received"),
+                        modifier = Modifier.fillMaxWidth()) {
                         Text(if (model.address == null) "Сканировать QR" else "Привязать заново по QR")
                     }
-                    if (model.address != null) {
+                    if (model.address != null && model.bootstrap.stage !in setOf("ready", "sending", "received", "done")) {
                         var confirm by remember { mutableStateOf(false) }
                         HorizontalDivider()
                         Text("Ручной обмен", style = MaterialTheme.typography.titleLarge)
@@ -295,6 +322,49 @@ private fun SyncScreen(onBack: () -> Unit) {
                             confirmButton = { TextButton(onClick = { confirm = false; model.manual(true) }) { Text("Подтверждаю") } },
                             dismissButton = { TextButton(onClick = { confirm = false }) { Text("Отмена") } }
                         )
+                    }
+                    HorizontalDivider()
+                    if (model.address != null) {
+                        HorizontalDivider()
+                        Text("Перенос искусственного дневника", style = MaterialTheme.typography.titleLarge)
+                        Text("Нужен отдельный пустой тестовый профиль. Файлы .habit не используются.")
+                        val boot = model.bootstrap
+                        if (boot.text.isNotBlank()) Text(boot.text)
+                        val action = when (boot.stage) {
+                            "new" -> "prepare" to "Собрать тестовый снимок"
+                            "prepared" -> "preview" to "Проверить снимок на ПК"
+                            "ready" -> "commit" to "Подтвердить перенос"
+                            "sending" -> "commit" to "Повторить отправку"
+                            "received" -> "finish" to "Завершить сверку"
+                            else -> null
+                        }
+                        var confirmImport by remember(boot, model.address) { mutableStateOf(false) }
+                        if (action != null) {
+                            Button(onClick = {
+                                if (action.first == "prepare") model.transfer("prepare")
+                                else confirmImport = true
+                            }, enabled = !model.busy) { Text(action.second) }
+                            if (confirmImport) AlertDialog(
+                                onDismissRequest = { confirmImport = false },
+                                title = { Text(action.second + "?") },
+                                text = {
+                                    val step = if (action.first == "preview")
+                                        "Только проверка. В дневник ПК записи не добавятся."
+                                    else "Данные сохранятся на ПК. Будут отправлены и ожидающие тестовые правки."
+                                    Text("Тестовый ПК — ${model.address}\n\n${boot.text}\n\n$step")
+                                },
+                                confirmButton = { TextButton(onClick = {
+                                    confirmImport = false
+                                    model.transfer(action.first)
+                                }) { Text("Подтверждаю") } },
+                                dismissButton = { TextButton(onClick = { confirmImport = false }) { Text("Отмена") } }
+                            )
+                        }
+                        if (boot.stage in setOf("prepared", "ready", "sending")) {
+                            OutlinedButton(onClick = { model.transfer("edit") }, enabled = !model.busy) {
+                                Text("Изменить тестовую отметку")
+                            }
+                        }
                     }
                     HorizontalDivider()
                     Text("Проверка копии", style = MaterialTheme.typography.titleLarge)

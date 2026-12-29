@@ -1,0 +1,136 @@
+{
+  "schema": 1,
+  "importId": "00000000-0000-4000-8000-000000000020",
+  "sourceId": "00000000-0000-4000-8000-000000000021",
+  "historicalHabitIds": [
+    "00000000-0000-4000-8000-000000000099"
+  ],
+  "data": {
+    "habits": [
+      {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "name": "Unity",
+        "icon": "U",
+        "color": 4294967295,
+        "habitType": "TIME",
+        "guideline": null,
+        "category": "Skills",
+        "priority": "IMPORTANT",
+        "createdDate": "2025-01-01",
+        "streakResetDate": "2026-01-01"
+      }
+    ],
+    "habit_entries": [
+      {
+        "id": "00000000-0000-4000-8000-000000000002",
+        "habitId": "00000000-0000-4000-8000-000000000001",
+        "date": "2026-03-02",
+        "completed": true,
+        "minutesSpent": 30,
+        "count": 0
+      }
+    ],
+    "habit_reminders": [
+      {
+        "id": "00000000-0000-4000-8000-000000000003",
+        "habitId": "00000000-0000-4000-8000-000000000001",
+        "hour": 9,
+        "minute": 15,
+        "enabled": true,
+        "repeatType": "DAILY",
+        "requireCompletion": true
+      }
+    ],
+    "habit_pauses": [
+      {
+        "id": "00000000-0000-4000-8000-000000000004",
+        "habitId": "00000000-0000-4000-8000-000000000001",
+        "startDate": "2026-02-01",
+        "endDate": "2026-02-04",
+        "isArchive": true,
+        "completedAtStart": true
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000014",
+        "habitId": "00000000-0000-4000-8000-000000000001",
+        "startDate": "2026-02-10",
+        "endDate": "2026-02-11",
+        "isArchive": false,
+        "completedAtStart": false
+      }
+    ],
+    "weekly_plans": [
+      {
+        "id": "00000000-0000-4000-8000-000000000005",
+        "weekStartDate": "2026-03-02",
+        "weekEndDate": "2026-03-08",
+        "createdAt": "2026-03-01T22:15:00",
+        "status": "APPROVED",
+        "note": "Пример",
+        "loadRating": "NORMAL",
+        "selfAssessment": 4
+      }
+    ],
+    "category_plans": [
+      {
+        "id": "00000000-0000-4000-8000-000000000006",
+        "weeklyPlanId": "00000000-0000-4000-8000-000000000005",
+        "categoryKey": "Skills",
+        "categoryName": "Навыки"
+      }
+    ],
+    "category_plan_targets": [
+      {
+        "id": "00000000-0000-4000-8000-000000000007",
+        "categoryPlanId": "00000000-0000-4000-8000-000000000006",
+        "targetType": "TIME",
+        "targetValue": 100,
+        "actualValue": 100,
+        "unit": "min"
+      }
+    ],
+    "category_plan_habits": [
+      {
+        "id": "00000000-0000-4000-8000-000000000008",
+        "categoryPlanId": "00000000-0000-4000-8000-000000000006",
+        "habitId": "00000000-0000-4000-8000-000000000001",
+        "habitName": "Unity",
+        "habitType": "TIME"
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000009",
+        "categoryPlanId": "00000000-0000-4000-8000-000000000006",
+        "habitId": "00000000-0000-4000-8000-000000000099",
+        "habitName": "Удалённая",
+        "habitType": "TIME"
+      }
+    ],
+    "weekly_plan_entries": [
+      {
+        "weeklyPlanId": "00000000-0000-4000-8000-000000000005",
+        "date": "2026-03-02",
+        "habitType": "TIME",
+        "completed": true,
+        "count": 0,
+        "id": "00000000-0000-4000-8000-000000000010",
+        "habitId": "00000000-0000-4000-8000-000000000001",
+        "minutesSpent": 90
+      },
+      {
+        "weeklyPlanId": "00000000-0000-4000-8000-000000000005",
+        "date": "2026-03-02",
+        "habitType": "TIME",
+        "completed": true,
+        "count": 0,
+        "id": "00000000-0000-4000-8000-000000000011",
+        "habitId": "00000000-0000-4000-8000-000000000099",
+        "minutesSpent": 10
+      }
+    ],
+    "weeklyPlanThresholds": {
+      "partial": 45,
+      "good": 75,
+      "complete": 100
+    }
+  }
+}

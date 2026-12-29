@@ -1,0 +1,186 @@
+{
+  "nextCursor": "eee473ea-5453-4a8d-8459-d5a2256d34c3",
+  "hasMore": false,
+  "changes": [
+    {
+      "sequence": 1,
+      "operationId": "359cc350-5d13-4df6-b8b5-91b55cc31e17",
+      "entityType": "Habit",
+      "entityId": "00000000-0000-4000-8000-000000000001",
+      "version": 1,
+      "deleted": false,
+      "payload": {
+        "habit": {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "name": "Unity",
+          "icon": "U",
+          "color": 4294967295,
+          "habitType": "TIME",
+          "guideline": null,
+          "category": "Skills",
+          "priority": "IMPORTANT",
+          "streakResetDate": "2026-01-01",
+          "createdDate": "2025-01-01",
+          "version": 1,
+          "deleted": false
+        },
+        "transition": null,
+        "finishedPause": null,
+        "periods": [
+          {
+            "id": "00000000-0000-4000-8000-000000000004",
+            "habitId": "00000000-0000-4000-8000-000000000001",
+            "startDate": "2026-02-01",
+            "endDate": "2026-02-04",
+            "isArchive": true,
+            "completedAtStart": true,
+            "version": 1,
+            "deleted": false
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000014",
+            "habitId": "00000000-0000-4000-8000-000000000001",
+            "startDate": "2026-02-10",
+            "endDate": "2026-02-11",
+            "isArchive": false,
+            "completedAtStart": false,
+            "version": 1,
+            "deleted": false
+          }
+        ]
+      }
+    },
+    {
+      "sequence": 2,
+      "operationId": "c9abe7da-310b-48b4-8fca-5fb41d3c8e0d",
+      "entityType": "DailyEntry",
+      "entityId": "00000000-0000-4000-8000-000000000002",
+      "version": 1,
+      "deleted": false,
+      "payload": {
+        "id": "00000000-0000-4000-8000-000000000002",
+        "habitId": "00000000-0000-4000-8000-000000000001",
+        "date": "2026-03-02",
+        "completed": true,
+        "minutesSpent": 30,
+        "count": 0,
+        "version": 1,
+        "deleted": false
+      }
+    },
+    {
+      "sequence": 3,
+      "operationId": "1ea45a3f-8896-4187-abd8-2720c90662ac",
+      "entityType": "Reminder",
+      "entityId": "00000000-0000-4000-8000-000000000003",
+      "version": 1,
+      "deleted": false,
+      "payload": {
+        "id": "00000000-0000-4000-8000-000000000003",
+        "habitId": "00000000-0000-4000-8000-000000000001",
+        "hour": 9,
+        "minute": 15,
+        "enabled": true,
+        "repeatType": "DAILY",
+        "requireCompletion": true,
+        "version": 1,
+        "deleted": false
+      }
+    },
+    {
+      "sequence": 4,
+      "operationId": "b73bb4d1-6800-4444-9cbc-d3fec90d7003",
+      "entityType": "WeeklyPlan",
+      "entityId": "00000000-0000-4000-8000-000000000005",
+      "version": 1,
+      "deleted": false,
+      "payload": {
+        "plan": {
+          "id": "00000000-0000-4000-8000-000000000005",
+          "weekStartDate": "2026-03-02",
+          "weekEndDate": "2026-03-08",
+          "createdAt": "2026-03-01T22:15:00",
+          "status": "APPROVED",
+          "note": "\u041F\u0440\u0438\u043C\u0435\u0440",
+          "loadRating": "NORMAL",
+          "selfAssessment": 4,
+          "version": 1,
+          "deleted": false
+        },
+        "categories": [
+          {
+            "id": "00000000-0000-4000-8000-000000000006",
+            "weeklyPlanId": "00000000-0000-4000-8000-000000000005",
+            "categoryKey": "Skills",
+            "categoryName": "\u041D\u0430\u0432\u044B\u043A\u0438"
+          }
+        ],
+        "habits": [
+          {
+            "id": "00000000-0000-4000-8000-000000000008",
+            "categoryPlanId": "00000000-0000-4000-8000-000000000006",
+            "habitId": "00000000-0000-4000-8000-000000000001",
+            "habitName": "Unity",
+            "habitType": "TIME"
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000009",
+            "categoryPlanId": "00000000-0000-4000-8000-000000000006",
+            "habitId": "00000000-0000-4000-8000-000000000099",
+            "habitName": "\u0423\u0434\u0430\u043B\u0451\u043D\u043D\u0430\u044F",
+            "habitType": "TIME"
+          }
+        ],
+        "targets": [
+          {
+            "id": "00000000-0000-4000-8000-000000000007",
+            "categoryPlanId": "00000000-0000-4000-8000-000000000006",
+            "targetType": "TIME",
+            "targetValue": 100,
+            "unit": "min",
+            "actualValue": 100
+          }
+        ],
+        "days": [
+          {
+            "id": "00000000-0000-4000-8000-000000000010",
+            "weeklyPlanId": "00000000-0000-4000-8000-000000000005",
+            "habitId": "00000000-0000-4000-8000-000000000001",
+            "date": "2026-03-02",
+            "completed": true,
+            "minutesSpent": 90,
+            "count": 0,
+            "habitType": "TIME"
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000011",
+            "weeklyPlanId": "00000000-0000-4000-8000-000000000005",
+            "habitId": "00000000-0000-4000-8000-000000000099",
+            "date": "2026-03-02",
+            "completed": true,
+            "minutesSpent": 10,
+            "count": 0,
+            "habitType": "TIME"
+          }
+        ],
+        "progress": 100,
+        "load": 100
+      }
+    },
+    {
+      "sequence": 5,
+      "operationId": "0ce26c2d-c2c4-4714-a0d4-c758b83d6925",
+      "entityType": "Thresholds",
+      "entityId": "47db4888-e94a-4473-8dbd-969dedaf1581",
+      "version": 1,
+      "deleted": false,
+      "payload": {
+        "id": 1,
+        "partial": 45,
+        "good": 75,
+        "complete": 100,
+        "version": 1
+      }
+    }
+  ]
+}

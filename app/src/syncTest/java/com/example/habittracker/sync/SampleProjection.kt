@@ -46,6 +46,7 @@ internal class SampleProjection(private val dao: QueueDao, private val sample: S
         }
         when (val data = change.payload) {
             is Habit -> {
+                data.periods?.forEach { period(it, link) }
                 data.finishedPause?.let { period(it, link) }
                 data.transition?.let { period(it, link) }
                 check(dao.editHabit(HabitEntity(id, data.name, data.icon, data.color, data.type,

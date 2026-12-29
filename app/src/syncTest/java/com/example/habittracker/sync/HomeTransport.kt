@@ -38,10 +38,19 @@ internal class HomeTransport : Transport {
         .url(access.endpoint.origin + "/api/v1/habit-tracker/sync/changes?limit=1")
         .header("Authorization", "Bearer " + access.token).get().build(), false)
 
-    fun exchangeFor(access: Access): Exchange = object : Exchange {
+    fun exchangeFor(access: Access): BootstrapApi = object : BootstrapApi {
         private val base = access.endpoint.origin + "/api/v1/habit-tracker/sync"
         private fun request(url: String) = Request.Builder().url(url)
             .header("Authorization", "Bearer " + access.token)
+
+        override fun post(cursor: String, frozen: Frozen, commit: Boolean): JSONObject {
+            val action = if (commit) "commit" else "preview"
+            val builder = request("$base/bootstrap/$action").header("X-Sync-Cursor", cursor)
+            if (commit) builder.header("X-Import-SHA256", frozen.sha)
+                .header("X-Confirm-Import", frozen.id)
+            val body = frozen.bytes.toRequestBody("application/json".toMediaType())
+            return JSONObject(send(access.endpoint, builder.post(body).build(), false))
+        }
 
         override fun page(cursor: String?): String {
             val url = request("$base/changes").build().url.newBuilder().addQueryParameter("limit", "50")
@@ -86,7 +95,7 @@ internal class HomeTransport : Transport {
         try {
             client.newCall(request).execute().use { response ->
                 if (response.code != 200) {
-                    val error = if (response.code == 409) response.peekBody(4096).string() else ""
+                    val error = if (response.code == 409 || response.code == 412) response.peekBody(4096).string() else ""
                     stop(httpFailure(response.code, error, pairing))
                 }
                 val source = response.body?.source() ?: stop(Failure.FORMAT)

@@ -1,0 +1,27 @@
+{
+  "sequence": 1,
+  "operationId": "32cb988f-7be7-49d1-8157-198e2bda1dcd",
+  "entityType": "Habit",
+  "entityId": "00000000-0000-4000-8000-000000000001",
+  "version": 1,
+  "deleted": false,
+  "payload": {
+    "habit": {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "name": "Unity",
+      "icon": "U",
+      "color": 4294967295,
+      "habitType": "TIME",
+      "guideline": null,
+      "category": "Skills",
+      "priority": "IMPORTANT",
+      "streakResetDate": "2026-01-01",
+      "createdDate": "2025-01-01",
+      "version": 1,
+      "deleted": false
+    },
+    "transition": null,
+    "finishedPause": null,
+    "periods": []
+  }
+}

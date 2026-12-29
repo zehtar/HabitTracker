@@ -2,10 +2,14 @@ package com.example.habittracker.sync
 
 import org.json.JSONObject
 import java.time.LocalDate
-import java.time.OffsetDateTime
+import java.time.format.DateTimeFormatter
 import java.util.UUID
 
 internal enum class Failure(val messageRu: String) {
+    SIZE("Размер снимка превышает лимит сервера."),
+    NONEMPTY("Профиль занят. Для переноса нужен отдельный пустой тестовый профиль. Не очищайте рабочую базу."),
+    PREVIEW("Нужна новая предварительная проверка."),
+    INVALID("Сервер отклонил структуру снимка."),
     FOREIGN("В журнале есть другие данные. Для этой проверки нужен отдельный пустой тестовый профиль. Не очищайте рабочую базу."),
     QR("Приглашение не распознано. Покажите QR из панели Tailap OS."),
     CERT("Не совпадает ключ или IP сертификата, либо истёк срок действия. Передача остановлена."),
@@ -31,11 +35,15 @@ internal fun stop(reason: Failure): Nothing = throw Stopped(reason)
 internal fun httpFailure(status: Int, body: String, pairing: Boolean): Failure = when {
     status in 300..399 -> Failure.REQUEST
     pairing -> Failure.PAIR
+    status == 413 -> Failure.SIZE
+    status == 422 -> Failure.INVALID
+    status == 412 -> if (runCatching { JSONObject(body).optString("error") }.getOrNull() in listOf("preview_required", "snapshot_changed")) Failure.PREVIEW else Failure.REQUEST
     status == 401 -> Failure.AUTH
     status == 403 -> Failure.SCOPE
     status >= 500 -> Failure.SERVER
     status == 409 -> when (runCatching { JSONObject(body).optString("error") }.getOrNull()) {
-        "history_changed" -> Failure.HISTORY
+        "profile_not_empty" -> Failure.NONEMPTY
+        "import_reused", "history_changed" -> Failure.HISTORY
         "more_changes" -> Failure.MORE
         else -> Failure.CONFLICT
     }
@@ -64,7 +72,7 @@ internal class Period(val id: UUID, val habitId: UUID, val start: LocalDate, val
     val archive: Boolean, val completedAtStart: Boolean, val version: Long, val deleted: Boolean)
 internal class Habit(val name: String, val icon: String, val color: Long, val type: String,
     val guideline: String?, val category: String?, val priority: String, val reset: LocalDate?,
-    val created: LocalDate, val transition: Period?, val finishedPause: Period?) : Payload
+    val created: LocalDate, val transition: Period?, val finishedPause: Period?, val periods: List<Period>? = null) : Payload
 internal class Day(val habitId: UUID, val date: LocalDate, val completed: Boolean,
     val minutes: Int, val count: Int) : Payload
 internal class Reminder(val habitId: UUID, val hour: Int, val minute: Int, val enabled: Boolean,
@@ -75,7 +83,7 @@ internal class Member(val id: UUID, val category: UUID, val habit: UUID, val nam
 internal class Target(val id: UUID, val category: UUID, val type: String, val value: Int,
     val unit: String, val actual: Int?)
 internal class Snapshot(val id: UUID, val plan: UUID, val type: String, val day: Day)
-internal class Week(val start: LocalDate, val end: LocalDate, val created: OffsetDateTime,
+internal class Week(val start: LocalDate, val end: LocalDate, val created: String,
     val status: String, val note: String?, val rating: String?, val assessment: Int?,
     val categories: List<Category>, val members: List<Member>, val targets: List<Target>,
     val days: List<Snapshot>, val progress: Int?, val load: Int?) : Payload
@@ -84,15 +92,16 @@ internal class Change(val sequence: Long, val operationId: UUID, val id: UUID, v
 internal class Page(val nextCursor: String, val hasMore: Boolean, val changes: List<Change>)
 
 private fun JSONObject.period(k: String) = optional(k) {
-    with(getJSONObject(k)) {
-        Period(id(), id("habitId"), date("startDate"), optional("endDate") { date("endDate") },
-            flag("isArchive"), flag("completedAtStart"), number("version"), flag("deleted"))
-    }
+    getJSONObject(k).readPeriod()
+}
+private fun JSONObject.readPeriod() = with(this) {
+    Period(id(), id("habitId"), date("startDate"), optional("endDate") { date("endDate") },
+        flag("isArchive"), flag("completedAtStart"), number("version"), flag("deleted"))
 }
 private fun JSONObject.day() = Day(id("habitId"), date("date"), flag("completed"), int("minutesSpent"), int("count"))
 private fun JSONObject.week(): Week {
     val p = getJSONObject("plan")
-    return Week(p.date("weekStartDate"), p.date("weekEndDate"), OffsetDateTime.parse(p.str("createdAt")),
+    return Week(p.date("weekStartDate"), p.date("weekEndDate"), p.str("createdAt").also { DateTimeFormatter.ISO_DATE_TIME.parse(it) },
         p.str("status"), p.optional("note") { p.str("note") }, p.optional("loadRating") { p.str("loadRating") },
         p.optional("selfAssessment") { p.int("selfAssessment") },
         rows("categories") { Category(id(), id("weeklyPlanId"), str("categoryKey"), str("categoryName")) },
@@ -122,7 +131,12 @@ private fun JSONObject.change(): Change {
             "Habit" -> Habit(str("name"), str("icon"), number("color"), str("habitType"),
                 optional("guideline") { str("guideline") }, optional("category") { str("category") },
                 str("priority"), optional("streakResetDate") { date("streakResetDate") }, date("createdDate"),
-                data.period("transition"), data.period("finishedPause"))
+                data.period("transition"), data.period("finishedPause"), if (!data.has("periods")) null else
+                    data.rows("periods") { readPeriod() }.also { all ->
+                        require(version == 1L && all.all { it.habitId == entity && it.version == 1L && !it.deleted })
+                        require(all.distinctBy { it.id }.size == all.size)
+                        require(data.isNull("transition") && data.isNull("finishedPause"))
+                    })
             "DailyEntry" -> day()
             "Reminder" -> Reminder(id("habitId"), int("hour"), int("minute"), flag("enabled"),
                 str("repeatType"), flag("requireCompletion"))
