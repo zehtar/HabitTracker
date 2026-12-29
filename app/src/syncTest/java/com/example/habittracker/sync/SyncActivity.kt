@@ -52,7 +52,32 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
     var detail by mutableStateOf("Создайте на ПК приглашение с правом sync.")
         private set
 
+    private val lab = QueueLab(app)
+    var pendingCount by mutableStateOf<Int?>(null)
+        private set
+    var labStatus by mutableStateOf("Только искусственные данные. Связь с ПК не используется.")
+        private set
+    var labBusy by mutableStateOf(false)
+        private set
+
+    fun labStep(advance: Boolean = true) {
+        if (labBusy) return
+        labBusy = true
+        viewModelScope.launch {
+            try {
+                if (advance) labStatus = withContext(Dispatchers.IO) { lab.step() }
+                pendingCount = withContext(Dispatchers.IO) { lab.count() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                pendingCount = null
+                labStatus = "Проверка очереди остановлена. Дневник не затронут."
+            } finally { labBusy = false }
+        }
+    }
+
     init {
+        labStep(false)
         runCheck {
             access = withContext(Dispatchers.IO) { vault.load() }
             address = access?.endpoint?.origin
@@ -165,7 +190,7 @@ private fun SyncScreen(onBack: () -> Unit) {
                         }
                     }
                     Text("Последняя успешная синхронизация — не выполнялась")
-                    Text("Ожидающих операций — 0. Очередь отключена.")
+                    Text("Обмен дневником отключён.")
                     Text("Тест подключения. Приложение не передаёт записи дневника и не применяет данные с ПК.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (model.address != null) {
@@ -183,6 +208,14 @@ private fun SyncScreen(onBack: () -> Unit) {
                         }
                     }, enabled = !model.busy, modifier = Modifier.fillMaxWidth()) {
                         Text(if (model.address == null) "Сканировать QR" else "Привязать заново по QR")
+                    }
+                    HorizontalDivider()
+                    Text("Имитатор очереди", style = MaterialTheme.typography.titleLarge)
+                    Text("Ожидают в тестовой базе — ${model.pendingCount ?: "…"}")
+                    Text(model.labStatus)
+                    OutlinedButton(onClick = { model.labStep() }, enabled = !model.labBusy && !model.busy,
+                        modifier = Modifier.fillMaxWidth()) {
+                        Text(if (model.pendingCount == 0) "Создать тестовую запись" else "Продолжить проверку")
                     }
                 }
             }
