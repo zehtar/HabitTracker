@@ -22,6 +22,20 @@ data class DirtyKey(@PrimaryKey(autoGenerate = true) val position: Long = 0,
 
 @Dao
 interface SyncMetadataDao {
+    @Query("SELECT * FROM sync_records WHERE kind=:kind AND localId=:id") suspend fun record(kind: String, id: Int): SyncRecord?
+    @Query("SELECT * FROM sync_records WHERE remote=:remote") suspend fun remoteRecord(remote: String): SyncRecord?
+    @Query("SELECT * FROM sync_records WHERE request IS NOT NULL LIMIT 1") suspend fun pendingRecord(): SyncRecord?
+    @Query("SELECT * FROM sync_records WHERE refreshAlarm=1") suspend fun alarms(): List<SyncRecord>
+    @Query("UPDATE sync_records SET refreshAlarm=0 WHERE localId=:id AND kind='habit_reminders' AND version=:version")
+    suspend fun alarmDone(id: Int, version: Long)
+    @Upsert suspend fun saveRecord(row: SyncRecord)
+    @Insert suspend fun seedRecords(rows: List<SyncRecord>)
+    @Insert suspend fun insertCard(card: HabitEntity): Long
+    @Query("DELETE FROM sync_records") suspend fun forgetRecords()
+    @Query("SELECT * FROM sync_dirty WHERE kind IN ('habits','habit_reminders') AND position<=:limit ORDER BY CASE kind WHEN 'habits' THEN 0 ELSE 1 END, position LIMIT 1")
+    suspend fun nextRecord(limit: Long): DirtyKey?
+    @Query("DELETE FROM sync_dirty WHERE kind=:kind AND localId=:id AND position<=:limit")
+    suspend fun confirmRecord(kind: String, id: Int, limit: Long)
     @Insert suspend fun insertRemote(entry: HabitEntryEntity): Long
     @Query("SELECT * FROM sync_days WHERE habit=:habit AND date=:date") suspend fun dayAt(habit: String, date: String): SyncedDay?
     @Query("DELETE FROM weekly_plan_entries WHERE habitId=:habitId AND date=:date AND weeklyPlanId IN (SELECT id FROM weekly_plans WHERE status='DRAFT')")
@@ -121,5 +135,22 @@ internal val daySql = listOf(
 val MIGRATION_14_15 = object : Migration(14, 15) {
     override fun migrate(db: SupportSQLiteDatabase) {
         daySql.forEach { db.execSQL(it) }
+    }
+}
+
+@Entity(tableName = "sync_records", primaryKeys = ["kind","localId"],
+    indices = [Index(value = ["remote"], unique = true)])
+data class SyncRecord(val kind: String, val localId: Int, val remote: String, val version: Long,
+    val baseline: String, val position: Long? = null, val request: String? = null,
+    val refreshAlarm: Boolean = false)
+
+internal val recordSql = listOf(
+    "CREATE TABLE sync_records (kind TEXT NOT NULL, localId INTEGER NOT NULL, remote TEXT NOT NULL, version INTEGER NOT NULL, baseline TEXT NOT NULL, position INTEGER, request TEXT, refreshAlarm INTEGER NOT NULL, PRIMARY KEY(kind,localId))",
+    "CREATE UNIQUE INDEX index_sync_records_remote ON sync_records(remote)"
+)
+
+val MIGRATION_15_16 = object : Migration(15, 16) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        recordSql.forEach { db.execSQL(it) }
     }
 }

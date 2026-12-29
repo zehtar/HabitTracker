@@ -40,10 +40,11 @@ internal fun SyncedDay.confirmedBy(change: Change): Boolean {
         request.getInt("minutesSpent") == day.minutes && request.getInt("count") == day.count
 }
 
-// Exchange only daily entries. A foreign change stops the page without advancing its cursor.
+// Exchange daily entries, habit cards and reminders. A foreign change stops the page without advancing its cursor.
 internal class DayExchange(private val db: HabitDatabase, private val api: BootstrapApi,
     private val initial: SyncCheckpoint) {
     private val dao = db.syncMetadata()
+    private val records = RecordExchange(db, initial)
     private val repository = com.example.habittracker.data.repository.HabitRepository(db)
     private suspend fun current(): SyncCheckpoint {
         val saved = dao.checkpoint() ?: stop(Failure.HISTORY)
@@ -119,7 +120,9 @@ internal class DayExchange(private val db: HabitDatabase, private val api: Boots
                 stop(Failure.FORMAT)
             db.withTransaction {
                 check(previous == current())
-                page.changes.forEach { apply(it) }
+                page.changes.forEach {
+                    if (it.payload is Day) apply(it) else records.apply(it)
+                }
                 dao.checkpoint(previous.copy(cursor = page.nextCursor))
             }
             if (!page.hasMore) return page.nextCursor
@@ -127,10 +130,20 @@ internal class DayExchange(private val db: HabitDatabase, private val api: Boots
         stop(Failure.MORE)
     }
 
-    suspend fun run() {
+    suspend fun run(context: android.content.Context) {
         val limit = dao.boundary()
         var cursor = pull()
         while (true) {
+            val record = db.withTransaction {
+                current()
+                if (dao.pendingDay() == null) records.prepare(limit) else null
+            }
+            if (record != null) {
+                api.put(cursor, record)
+                cursor = pull()
+                if (dao.pendingRecord() != null) stop(Failure.MORE)
+                continue
+            }
             val day = prepare(limit) ?: break
             val body = requireNotNull(day.body)
             val op = Pending(history = initial.source, device = initial.device, kind = "DailyEntry",
@@ -140,6 +153,7 @@ internal class DayExchange(private val db: HabitDatabase, private val api: Boots
             cursor = pull()
             if (dao.pendingDay() != null) stop(Failure.MORE)
         }
+        records.refreshAlarms(context)
         api.acknowledge(cursor)
     }
 }

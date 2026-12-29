@@ -227,9 +227,9 @@ private fun DiarySyncScreen(onBack: () -> Unit) {
 internal fun TransferPanel(state: DiaryState, address: String, busy: Boolean,
     transfer: (String, DiaryState) -> Unit) {
     HorizontalDivider()
-    Text(if (state.stage == "done") "Обмен отметками" else "Первичный перенос", style = MaterialTheme.typography.titleLarge)
+    Text(if (state.stage == "done") "Ручная синхронизация" else "Первичный перенос", style = MaterialTheme.typography.titleLarge)
     if (state.stage == "done") {
-        Text("Вручную передаются изменения дневных отметок для перенесённых привычек. Другие изменения остаются в очереди.")
+        Text("Передаются карточки, отметки и напоминания. Удаление привычек, паузы, архивы и изменения планов пока не поддерживаются.")
     } else Text("Только в пустой профиль. Даже предварительная проверка отправит на выбранный ПК весь дневник, включая заметки, напоминания и историю.")
     if (state.summary.isNotEmpty()) Text(state.summary)
     var action by remember(state, address) { mutableStateOf("") }
@@ -249,20 +249,20 @@ internal fun TransferPanel(state: DiaryState, address: String, busy: Boolean,
         }
     }
     if (state.stage == "done") {
-        Button(onClick = { action = "days" }, enabled = !busy) { Text("Синхронизировать отметки") }
+        Button(onClick = { action = "days" }, enabled = !busy) { Text("Синхронизировать изменения") }
     }
     if (action.isNotEmpty()) AlertDialog(
         onDismissRequest = { action = "" },
         title = { Text(when (action) {
             "preview" -> "Отправить дневник на проверку?"
-            "days" -> "Синхронизировать отметки?"
+            "days" -> "Синхронизировать изменения?"
             "finish" -> "Проверить и подтвердить курсор?"
             else -> "Сохранить дневник на ПК?"
         }) },
         text = {
             val note = when (action) {
                 "preview" -> "Весь дневник и заметки будут переданы для проверки. Записи в профиль не добавятся."
-                "days" -> "Отправить изменения отметок и применить правки с ПК, включая удаления? При конфликте обмен остановится."
+                "days" -> "Обменяться карточками, отметками и напоминаниями с ПК? Удаления отметок и напоминаний тоже будут применены. При конфликте обмен остановится."
                 "finish" -> "Повторной отправки дневника не будет."
                 else -> state.summary + "\n\nПроверенная копия сохранится на ПК. Последующие правки пока останутся на телефоне."
             }

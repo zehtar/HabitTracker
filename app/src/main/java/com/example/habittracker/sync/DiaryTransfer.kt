@@ -108,6 +108,7 @@ internal class DiaryTransfer(private val context: Context, private val access: A
                 db.withTransaction {
                     check(saved() == sending)
                     dao.seedSnapshotDays(body)
+                    dao.seedSnapshotRecords(body)
                     dao.checkpoint(received)
                     dao.closeThrough(record.boundary)
                 }
@@ -116,7 +117,7 @@ internal class DiaryTransfer(private val context: Context, private val access: A
             }
             "days" -> {
                 check(previous?.stage == "done")
-                DayExchange(db, api, requireNotNull(previous)).run()
+                DayExchange(db, api, requireNotNull(previous)).run(context)
             }
             "finish" -> acknowledge(requireNotNull(previous))
             else -> error("Invalid transfer action")

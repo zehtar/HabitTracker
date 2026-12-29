@@ -17,9 +17,9 @@ import com.example.habittracker.data.database.entity.*
         CategoryPlanEntity::class,
         CategoryPlanTargetEntity::class,
         CategoryPlanHabitEntity::class,
-        WeeklyPlanEntryEntity::class, SyncOrigin::class, SyncIdentity::class, DirtyKey::class, SyncCheckpoint::class, SyncedDay::class
+        WeeklyPlanEntryEntity::class, SyncOrigin::class, SyncIdentity::class, DirtyKey::class, SyncCheckpoint::class, SyncedDay::class, SyncRecord::class
     ],
-    version = 15,
+    version = 16,
     exportSchema = true
 )
 abstract class HabitDatabase : RoomDatabase() {

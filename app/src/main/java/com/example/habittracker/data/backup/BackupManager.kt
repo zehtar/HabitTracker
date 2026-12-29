@@ -143,6 +143,8 @@ object BackupManager {
                 "Сначала завершите перенос на ПК"
             }
             check(pendingDay() == null) { "Сначала завершите обмен отметками" }
+            check(pendingRecord() == null) { "Сначала завершите обмен карточками и напоминаниями" }
+            forgetRecords()
             forgetDays()
             forgetCheckpoint()
             forgetOrigin()
