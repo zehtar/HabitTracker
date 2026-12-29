@@ -38,6 +38,36 @@ internal class HomeTransport : Transport {
         .url(access.endpoint.origin + "/api/v1/habit-tracker/sync/changes?limit=1")
         .header("Authorization", "Bearer " + access.token).get().build(), false)
 
+    fun exchangeFor(access: Access): Exchange = object : Exchange {
+        private val base = access.endpoint.origin + "/api/v1/habit-tracker/sync"
+        private fun request(url: String) = Request.Builder().url(url)
+            .header("Authorization", "Bearer " + access.token)
+
+        override fun page(cursor: String?): String {
+            val url = request("$base/changes").build().url.newBuilder().addQueryParameter("limit", "50")
+            if (cursor != null) url.addQueryParameter("cursor", cursor)
+            return send(access.endpoint, request(url.build().toString()).get().build(), false)
+        }
+
+        override fun put(cursor: String, op: Pending) {
+            require(op.device == access.device.toString() && op.kind == "Habit")
+            require(op.path == "/api/v1/habit-tracker/sync/habits/" + op.remote.uuid())
+            val body = op.body.toRequestBody("application/json; charset=utf-8".toMediaType())
+            val response = send(access.endpoint, request(access.endpoint.origin + op.path)
+                .header("X-Sync-Cursor", cursor).put(body).build(), false)
+            val receipt = JSONObject(response)
+            if (receipt.getLong("sequence") <= 0 || receipt.getLong("version") != op.baseVersion + 1)
+                stop(Failure.FORMAT)
+        }
+
+        override fun acknowledge(cursor: String): java.time.OffsetDateTime {
+            val response = send(access.endpoint, request("$base/ack")
+                .header("X-Sync-Cursor", cursor).post("".toRequestBody(null)).build(), false)
+            return java.time.OffsetDateTime.parse(JSONObject(response).getString("lastSuccessfulSyncUtc"))
+        }
+    }
+
+
     private fun send(endpoint: Endpoint, request: Request, pairing: Boolean): String {
         val trust = HomeTrust(endpoint)
         val tls = SSLContext.getInstance("TLS").apply { init(null, arrayOf(trust), null) }

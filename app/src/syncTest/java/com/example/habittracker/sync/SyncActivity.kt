@@ -81,6 +81,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         runCheck {
             access = withContext(Dispatchers.IO) { vault.load() }
             address = access?.endpoint?.origin
+            access?.let { refreshManual(it, "read") }
             if (address != null) {
                 status = "Привязано"
                 detail = "После запуска доступ ещё не проверялся."
@@ -106,6 +107,35 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
             } finally {
                 busy = false
             }
+        }
+    }
+
+    var manualState by mutableStateOf("")
+        private set
+    var lastSync by mutableStateOf<String?>(null)
+        private set
+    var ready by mutableStateOf(false)
+        private set
+
+    private suspend fun refreshManual(saved: Access, action: String) {
+        val store = ManualStore(getApplication(), saved)
+        try {
+            val result = withContext(Dispatchers.IO) { store.run(action) }
+            manualState = result
+            ready = result.isNotEmpty()
+        } finally {
+            lastSync = store.last
+        }
+    }
+
+    fun manual(send: Boolean) {
+        val saved = access ?: return
+        runCheck {
+            status = if (send) "Обмен…" else "Подготовка…"
+            detail = "Только отдельная тестовая база."
+            refreshManual(saved, if (send) "send" else "prepare")
+            status = if (send) "Тестовая запись синхронизирована" else "Операция в очереди"
+            detail = if (send) "ПК подтвердил получение." else "Данные пока не отправлены."
         }
     }
 
@@ -137,6 +167,9 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
             lostKey = false
             access = registered
             address = registered.endpoint.origin
+            ready = false
+            manualState = ""
+            refreshManual(registered, "read")
             probe(registered)
         }
     }
@@ -189,9 +222,9 @@ private fun SyncScreen(onBack: () -> Unit) {
                             Text(model.detail)
                         }
                     }
-                    Text("Последняя успешная синхронизация — не выполнялась")
+                    Text("Последний тестовый обмен — ${model.lastSync ?: "не выполнялся"}")
                     Text("Обмен дневником отключён.")
-                    Text("Тест подключения. Приложение не передаёт записи дневника и не применяет данные с ПК.",
+                    Text("Проверка подключения только читает журнал. Ручной обмен работает с одной тестовой карточкой.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (model.address != null) {
                         Button(onClick = model::checkConnection, enabled = !model.busy, modifier = Modifier.fillMaxWidth()) {
@@ -208,6 +241,25 @@ private fun SyncScreen(onBack: () -> Unit) {
                         }
                     }, enabled = !model.busy, modifier = Modifier.fillMaxWidth()) {
                         Text(if (model.address == null) "Сканировать QR" else "Привязать заново по QR")
+                    }
+                    if (model.address != null) {
+                        var confirm by remember { mutableStateOf(false) }
+                        HorizontalDivider()
+                        Text("Ручной обмен", style = MaterialTheme.typography.titleLarge)
+                        Text(model.manualState.ifEmpty { "Создайте тестовую привычку в отдельной базе." })
+                        OutlinedButton(onClick = { model.manual(false) }, enabled = !model.busy) {
+                            Text(if (model.ready) "Подготовить правку" else "Создать тестовую привычку")
+                        }
+                        Button(onClick = { confirm = true }, enabled = !model.busy && model.ready) {
+                            Text("Синхронизировать тестовую запись")
+                        }
+                        if (confirm) AlertDialog(
+                            onDismissRequest = { confirm = false },
+                            title = { Text("Обмен с тестовым сервером?") },
+                            text = { Text("ПК — ${model.address}\n\nПодтвердите, что выбран тестовый профиль. Приложение прочитает журнал, отправит подготовленную карточку и подтвердит обмен. Записи личного дневника не передаются.") },
+                            confirmButton = { TextButton(onClick = { confirm = false; model.manual(true) }) { Text("Подтверждаю") } },
+                            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Отмена") } }
+                        )
                     }
                     HorizontalDivider()
                     Text("Имитатор очереди", style = MaterialTheme.typography.titleLarge)
