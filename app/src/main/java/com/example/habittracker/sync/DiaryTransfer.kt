@@ -16,11 +16,16 @@ internal fun SyncCheckpoint.checkCurrent(snapshot: LocalSnapshot, now: Long) {
         digest != Frozen(snapshot.body).sha || now - checkedAt !in 0L until 900000L) stop(Failure.PREVIEW)
 }
 
-internal class DiaryTransfer(private val context: Context, private val access: Access) {
-    private val db = DatabaseProvider.getDatabase(context)
+internal class DiaryTransfer(private val context: Context, private val access: Access,
+    private val db: HabitDatabase = DatabaseProvider.getDatabase(context),
+    private val api: BootstrapApi = HomeTransport().exchangeFor(access),
+    filename: String = "diary-bootstrap-v1",
+    private val thresholds: () -> com.example.habittracker.data.repository.WeeklyPlanThresholds = {
+        com.example.habittracker.data.repository.WeeklyPlanEvaluationPreferences.get(context)
+    }) {
     private val dao = db.syncMetadata()
-    private val api = HomeTransport().exchangeFor(access)
-    private val file = AtomicFile(File(context.noBackupFilesDir, "diary-bootstrap-v1"))
+
+    private val file = AtomicFile(File(context.noBackupFilesDir, filename))
 
     private suspend fun saved(): SyncCheckpoint? = dao.checkpoint()?.also {
         if (it.device != access.device.toString() || it.pin != access.endpoint.pin ||
@@ -33,7 +38,7 @@ internal class DiaryTransfer(private val context: Context, private val access: A
             "ready" -> "ПК проверил снимок. Подтверждение действует 15 минут."
             "sending" -> "Результат неизвестен. Повторите исходный запрос без смены привязки."
             "received" -> "Квитанция сохранена. Осталась проверка курсора."
-            "done" -> "Первичный перенос завершён. Более поздние изменения не отправлены. Записей в очереди — ${dao.outstanding()}."
+            "done" -> "Первичный перенос завершён. Локальных изменений в очереди — ${dao.outstanding()}."
             else -> stop(Failure.FORMAT)
         }
         return DiaryState(record.stage, message + "\n" + record.summary, record.operation)
@@ -48,7 +53,7 @@ internal class DiaryTransfer(private val context: Context, private val access: A
                 check(previous == null || previous.stage == "ready")
                 val page = decodePage(api.page(null))
                 if (page.hasMore || page.changes.isNotEmpty()) stop(Failure.NONEMPTY)
-                val snapshot = localSnapshot(context, db)
+                val snapshot = localSnapshot(context, db, readThresholds = thresholds)
                 val body = Frozen(snapshot.body)
                 val started = System.currentTimeMillis()
                 body.verify(api.post(page.nextCursor, body, false), false)
@@ -69,7 +74,7 @@ internal class DiaryTransfer(private val context: Context, private val access: A
                 if (record.stage == "ready") {
                     db.withTransaction {
                         check(saved() == record)
-                        val current = localSnapshot(context, db, UUID.fromString(record.operation))
+                        val current = localSnapshot(context, db, UUID.fromString(record.operation), thresholds)
                         record.checkCurrent(current, System.currentTimeMillis())
                         val out = file.startWrite()
                         try {
@@ -102,11 +107,16 @@ internal class DiaryTransfer(private val context: Context, private val access: A
                     receipt = receipt.toString())
                 db.withTransaction {
                     check(saved() == sending)
+                    dao.seedSnapshotDays(body)
                     dao.checkpoint(received)
                     dao.closeThrough(record.boundary)
                 }
                 file.delete()
                 acknowledge(received)
+            }
+            "days" -> {
+                check(previous?.stage == "done")
+                DayExchange(db, api, requireNotNull(previous)).run()
             }
             "finish" -> acknowledge(requireNotNull(previous))
             else -> error("Invalid transfer action")

@@ -142,6 +142,8 @@ object BackupManager {
             check(checkpoint()?.stage !in listOf("sending", "received")) {
                 "Сначала завершите перенос на ПК"
             }
+            check(pendingDay() == null) { "Сначала завершите обмен отметками" }
+            forgetDays()
             forgetCheckpoint()
             forgetOrigin()
             forgetLinks()

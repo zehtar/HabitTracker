@@ -204,49 +204,7 @@ private fun DiarySyncScreen(onBack: () -> Unit) {
                         Text(if (model.address == null) "Сканировать QR" else "Привязать заново по QR")
                     }
                     if (model.address != null) {
-                        val state = model.diary
-                        HorizontalDivider()
-                        Text("Первичный перенос", style = MaterialTheme.typography.titleLarge)
-                        Text("Только в пустой профиль. Даже предварительная проверка отправит на выбранный ПК весь дневник, включая заметки, напоминания и историю.")
-                        if (state.summary.isNotEmpty()) Text(state.summary)
-                        var action by remember(state, model.address) { mutableStateOf("") }
-                        if (state.stage in setOf("new", "ready")) {
-                            OutlinedButton(onClick = { action = "preview" }, enabled = !model.busy) {
-                                Text("Проверить дневник на ПК")
-                            }
-                        }
-                        if (state.stage in setOf("ready", "sending", "received")) {
-                            Button(onClick = { action = if (state.stage == "received") "finish" else "commit" },
-                                enabled = !model.busy) {
-                                Text(when (state.stage) {
-                                    "ready" -> "Подтвердить перенос"
-                                    "sending" -> "Повторить исходный запрос"
-                                    else -> "Завершить проверку"
-                                })
-                            }
-                        }
-                        if (action.isNotEmpty()) AlertDialog(
-                            onDismissRequest = { action = "" },
-                            title = { Text(when (action) {
-                                "preview" -> "Отправить дневник на проверку?"
-                                "finish" -> "Проверить и подтвердить курсор?"
-                                else -> "Сохранить дневник на ПК?"
-                            }) },
-                            text = {
-                                val note = when (action) {
-                                    "preview" -> "Весь дневник и заметки будут переданы для проверки. Записи в профиль не добавятся."
-                                    "finish" -> "Повторной отправки дневника не будет."
-                                    else -> state.summary + "\n\nПроверенная копия сохранится на ПК. Последующие правки пока останутся на телефоне."
-                                }
-                                Text("${model.address}\n\n$note")
-                            },
-                            confirmButton = { TextButton(onClick = {
-                                val selected = action
-                                action = ""
-                                model.transfer(selected, state)
-                            }) { Text("Подтверждаю") } },
-                            dismissButton = { TextButton(onClick = { action = "" }) { Text("Отмена") } }
-                        )
+                        TransferPanel(model.diary, requireNotNull(model.address), model.busy, model::transfer)
                     }
                 }
             }
@@ -263,4 +221,58 @@ private fun DiarySyncScreen(onBack: () -> Unit) {
             dismissButton = { TextButton(onClick = model::cancelPair) { Text("Отмена") } }
         )
     }
+}
+
+@Composable
+internal fun TransferPanel(state: DiaryState, address: String, busy: Boolean,
+    transfer: (String, DiaryState) -> Unit) {
+    HorizontalDivider()
+    Text(if (state.stage == "done") "Обмен отметками" else "Первичный перенос", style = MaterialTheme.typography.titleLarge)
+    if (state.stage == "done") {
+        Text("Вручную передаются изменения дневных отметок для перенесённых привычек. Другие изменения остаются в очереди.")
+    } else Text("Только в пустой профиль. Даже предварительная проверка отправит на выбранный ПК весь дневник, включая заметки, напоминания и историю.")
+    if (state.summary.isNotEmpty()) Text(state.summary)
+    var action by remember(state, address) { mutableStateOf("") }
+    if (state.stage in setOf("new", "ready")) {
+        OutlinedButton(onClick = { action = "preview" }, enabled = !busy) {
+            Text("Проверить дневник на ПК")
+        }
+    }
+    if (state.stage in setOf("ready", "sending", "received")) {
+        Button(onClick = { action = if (state.stage == "received") "finish" else "commit" },
+            enabled = !busy) {
+            Text(when (state.stage) {
+                "ready" -> "Подтвердить перенос"
+                "sending" -> "Повторить исходный запрос"
+                else -> "Завершить проверку"
+            })
+        }
+    }
+    if (state.stage == "done") {
+        Button(onClick = { action = "days" }, enabled = !busy) { Text("Синхронизировать отметки") }
+    }
+    if (action.isNotEmpty()) AlertDialog(
+        onDismissRequest = { action = "" },
+        title = { Text(when (action) {
+            "preview" -> "Отправить дневник на проверку?"
+            "days" -> "Синхронизировать отметки?"
+            "finish" -> "Проверить и подтвердить курсор?"
+            else -> "Сохранить дневник на ПК?"
+        }) },
+        text = {
+            val note = when (action) {
+                "preview" -> "Весь дневник и заметки будут переданы для проверки. Записи в профиль не добавятся."
+                "days" -> "Отправить изменения отметок и применить правки с ПК, включая удаления? При конфликте обмен остановится."
+                "finish" -> "Повторной отправки дневника не будет."
+                else -> state.summary + "\n\nПроверенная копия сохранится на ПК. Последующие правки пока останутся на телефоне."
+            }
+            Text("${address}\n\n$note")
+        },
+        confirmButton = { TextButton(onClick = {
+            val selected = action
+            action = ""
+            transfer(selected, state)
+        }) { Text("Подтверждаю") } },
+        dismissButton = { TextButton(onClick = { action = "" }) { Text("Отмена") } }
+    )
 }

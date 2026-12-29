@@ -1,6 +1,8 @@
 package com.example.habittracker.data.database
 
 import androidx.room.*
+import com.example.habittracker.data.database.entity.HabitEntity
+import com.example.habittracker.data.database.entity.HabitEntryEntity
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.habittracker.sync.tables
@@ -20,6 +22,26 @@ data class DirtyKey(@PrimaryKey(autoGenerate = true) val position: Long = 0,
 
 @Dao
 interface SyncMetadataDao {
+    @Insert suspend fun insertRemote(entry: HabitEntryEntity): Long
+    @Query("SELECT * FROM sync_days WHERE habit=:habit AND date=:date") suspend fun dayAt(habit: String, date: String): SyncedDay?
+    @Query("DELETE FROM weekly_plan_entries WHERE habitId=:habitId AND date=:date AND weeklyPlanId IN (SELECT id FROM weekly_plans WHERE status='DRAFT')")
+    suspend fun removeDraftEntry(habitId: Int, date: String)
+    @Query("SELECT * FROM sync_days WHERE localId=:id") suspend fun day(id: Int): SyncedDay?
+    @Query("SELECT * FROM sync_days WHERE remote=:remote") suspend fun remoteDay(remote: String): SyncedDay?
+    @Query("SELECT * FROM sync_days WHERE body IS NOT NULL LIMIT 1") suspend fun pendingDay(): SyncedDay?
+    @Upsert suspend fun saveDay(row: SyncedDay)
+    @Insert suspend fun seedDays(rows: List<SyncedDay>)
+    @Query("DELETE FROM sync_days") suspend fun forgetDays()
+    @Query("SELECT * FROM sync_dirty WHERE kind='habit_entries' AND position<=:limit ORDER BY position LIMIT 1")
+    suspend fun nextDay(limit: Long): DirtyKey?
+    @Query("SELECT * FROM sync_dirty WHERE kind=:kind AND localId=:id") suspend fun dirty(kind: String, id: Int): DirtyKey?
+    @Query("DELETE FROM sync_dirty WHERE kind='habit_entries' AND localId=:id AND position<=:limit")
+    suspend fun confirmDay(id: Int, limit: Long)
+    @Query("SELECT * FROM habit_entries WHERE id=:id") suspend fun entry(id: Int): HabitEntryEntity?
+    @Query("DELETE FROM habit_entries WHERE id=:id") suspend fun dropEntry(id: Int)
+    @Query("SELECT * FROM sync_identity WHERE kind=:kind AND localId=:id") suspend fun identity(kind: String, id: Int): SyncIdentity?
+    @Query("SELECT * FROM sync_identity WHERE kind='habits' AND remote=:remote") suspend fun parent(remote: String): SyncIdentity?
+    @Query("SELECT * FROM habits WHERE id=:id") suspend fun card(id: Int): HabitEntity?
     @Query("SELECT * FROM sync_checkpoint WHERE id=1") suspend fun checkpoint(): SyncCheckpoint?
     @Upsert suspend fun checkpoint(value: SyncCheckpoint)
     @Query("DELETE FROM sync_checkpoint") suspend fun forgetCheckpoint()
@@ -84,5 +106,20 @@ internal const val checkpointSql = """CREATE TABLE sync_checkpoint (id INTEGER N
 val MIGRATION_13_14 = object : Migration(13, 14) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL(checkpointSql)
+    }
+}
+
+@Entity(tableName = "sync_days", indices = [Index(value = ["habit", "date"], unique = true)])
+data class SyncedDay(@PrimaryKey val localId: Int, val remote: String, val habit: String,
+    val date: String, val version: Long, val position: Long? = null, val body: String? = null)
+
+internal val daySql = listOf(
+    "CREATE TABLE sync_days (localId INTEGER NOT NULL PRIMARY KEY, remote TEXT NOT NULL, habit TEXT NOT NULL, date TEXT NOT NULL, version INTEGER NOT NULL, position INTEGER, body TEXT)",
+    "CREATE UNIQUE INDEX index_sync_days_habit_date ON sync_days(habit,date)"
+)
+
+val MIGRATION_14_15 = object : Migration(14, 15) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        daySql.forEach { db.execSQL(it) }
     }
 }

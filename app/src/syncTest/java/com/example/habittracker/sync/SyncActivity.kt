@@ -367,6 +367,8 @@ private fun SyncScreen(onBack: () -> Unit) {
                         }
                     }
                     HorizontalDivider()
+                    TrialPanel()
+                    HorizontalDivider()
                     Text("Проверка копии", style = MaterialTheme.typography.titleLarge)
                     Text("Выберите локальный файл .habit до 8 МиБ. Проверка выполняется в памяти без замены дневника и отправки на ПК.")
                     OutlinedButton(onClick = { openCopy.launch("*/*") }, enabled = !model.busy && !model.labBusy) {

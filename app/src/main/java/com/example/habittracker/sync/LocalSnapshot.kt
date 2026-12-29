@@ -12,11 +12,14 @@ import java.util.UUID
 
 internal data class LocalSnapshot(val body: String, val source: String, val boundary: Long)
 
-internal suspend fun localSnapshot(context: Context, db: HabitDatabase, operation: UUID = UUID.randomUUID()): LocalSnapshot =
+internal suspend fun localSnapshot(context: Context, db: HabitDatabase, operation: UUID = UUID.randomUUID(),
+    readThresholds: () -> com.example.habittracker.data.repository.WeeklyPlanThresholds = {
+        WeeklyPlanEvaluationPreferences.get(context)
+    }): LocalSnapshot =
     db.withTransaction {
         val dao = db.syncMetadata()
         val source = dao.origin()?.source ?: UUID.randomUUID().toString()
-        val thresholds = WeeklyPlanEvaluationPreferences.get(context)
+        val thresholds = readThresholds()
         val diary = BackupManager.snapshot(db)
         val links = JSONObject()
         val existing = dao.links().associateBy { "$source:${it.kind}:${it.localId}" }
@@ -27,7 +30,7 @@ internal suspend fun localSnapshot(context: Context, db: HabitDatabase, operatio
             SyncIdentity(table, id.toInt(), links.getString(key))
         }.toList()
         if (fresh.isNotEmpty()) dao.assign(fresh)
-        check(WeeklyPlanEvaluationPreferences.get(context) == thresholds)
+        check(readThresholds() == thresholds)
         dao.save(SyncOrigin(source = source, partial = thresholds.partial,
             good = thresholds.good, complete = thresholds.complete))
         LocalSnapshot(body, source, dao.boundary())

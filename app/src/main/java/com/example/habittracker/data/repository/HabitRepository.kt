@@ -159,7 +159,7 @@ class HabitRepository(
         }
     }
 
-    private suspend fun syncWeeklyPlanEntry(entry: HabitEntryEntity) {
+    internal suspend fun syncWeeklyPlanEntry(entry: HabitEntryEntity) {
         val draftPlans = weeklyPlanDao.getDraftPlansForDate(entry.date)
 
         draftPlans.forEach { plan ->
@@ -173,6 +173,7 @@ class HabitRepository(
                 if (habitSnapshot != null) {
                     weeklyPlanEntryDao.upsertEntry(
                         WeeklyPlanEntryEntity(
+                            id = weeklyPlanEntryDao.getForHabitDate(plan.id, entry.habitId, entry.date)?.id ?: 0,
                             weeklyPlanId = plan.id,
                             habitId = entry.habitId,
                             date = entry.date,
