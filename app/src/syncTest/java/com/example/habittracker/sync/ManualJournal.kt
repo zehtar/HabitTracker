@@ -83,10 +83,18 @@ internal class ManualJournal(private val db: QueueDatabase, private val state: H
         sample.commands(link).forEach { dao.enqueue(it) }
     }
 
-    suspend fun describe(): String {
+    private val trial = DayTrial(dao, sample)
+
+    suspend fun prepareTrial(action: String) = db.withTransaction {
+        check(action in describe().actions)
+        trial.prepare(action)
+    }
+
+    suspend fun describe(): ManualReport {
+        var verified = false
         val mapping = link()
         val batch = dao.find(id, "Habit", sample.habit)
-        if (mapping == null && batch == null) return ""
+        if (mapping == null && batch == null) return ManualReport()
         val lines = mutableListOf<String>()
         mapping?.let {
             val name = if (it.deleted) "Удалена на ПК" else dao.habit(it.localId)?.name
@@ -103,16 +111,25 @@ internal class ManualJournal(private val db: QueueDatabase, private val state: H
                 val metrics = dao.metrics()
                 val periods = dao.periods(batch.localId)
                 val alarm = dao.alarm()
-                val ok = live == 60 && snapshot == 90 && actual == 90 &&
+                val day = dao.find(id, "DailyEntry", sample.day)
+                val deleted = day?.deleted == true
+                val expected = when {
+                    deleted -> live == null
+                    day == null || day.version <= 2 -> live == 60
+                    else -> live == 45 || live == 60
+                }
+                val ok = expected && snapshot == 90 && actual == 90 &&
                     dao.plan()?.status == "APPROVED" && metrics == TestMetrics(1, 45, 75, 100, 100, 150) &&
                     alarm?.hour == 9 && alarm.minute == 15 && alarm.enabled &&
                     periods.size == 2 && periods.all { it.endDate != null } && periods.count { it.isArchive } == 1
+                verified = ok
                 lines += if (ok) "Тест недели пройден" else "Данные отличаются от контрольных"
-                lines += "День — $live мин · снимок — $snapshot мин"
+                val value = if (deleted) "удалён" else "$live мин"
+                lines += "День — $value · снимок — $snapshot мин"
                 lines += "Прогресс — ${metrics?.progress}% · нагрузка — ${metrics?.load}%"
             }
         }
-        return lines.joinToString("\n")
+        return trial.report(lines.joinToString("\n"), verified)
     }
 
     override suspend fun accept(previous: String?, page: Page, raw: String) {
@@ -124,11 +141,17 @@ internal class ManualJournal(private val db: QueueDatabase, private val state: H
                 val mapping = find(id, kind, remote) ?: stop(Failure.FOREIGN)
                 if (change.version != mapping.version + 1) stop(Failure.HISTORY)
                 val local = dao.queue(id).firstOrNull { it.kind == kind && it.remote == remote }
-                if (local != null) {
-                    if (local.operation != change.operationId.toString()) {
-                        throw Collision(local, rows.getJSONObject(index).toString(), change.version)
-                    }
-                    queue.confirmOwn(local, change.version)
+                if (local?.operation == change.operationId.toString()) queue.confirmOwn(local, change.version)
+                val stale = dao.queue(id).filter {
+                    it.kind == kind && it.remote == remote && it.baseVersion < change.version
+                }
+                if (stale.isNotEmpty()) {
+                    val body = rows.getJSONObject(index).toString()
+                    if (remote != sample.day || mapping.version < 2 || stale.size != 1)
+                        throw Collision(stale.first(), body, change.version)
+                    val op = stale.single()
+                    if (blocked(op.operation) != null) stop(Failure.CONFLICT)
+                    conflict(Conflict(op.operation, id, op.body, body, change.version))
                 }
                 projection.apply(change, mapping)
                 check(updateLink(mapping.copy(version = change.version, deleted = change.deleted)) == 1)
@@ -153,7 +176,7 @@ internal class ManualStore(private val context: Context, private val access: Acc
     private val key = UUID.nameUUIDFromBytes(("test-v1:" + access.device + access.endpoint.pin).toByteArray()).toString()
     private val prefs = context.getSharedPreferences("manual_checks", Context.MODE_PRIVATE)
     val last get() = prefs.getString(key, null)
-    suspend fun run(action: String): String {
+    suspend fun run(action: String): ManualReport {
         check(context.packageName == "com.example.habittracker.synctest")
         val db = Room.databaseBuilder(context, QueueDatabase::class.java, "manual-$key.db").addMigrations(metricsMigration).build()
         return try {
@@ -161,6 +184,7 @@ internal class ManualStore(private val context: Context, private val access: Acc
             when (action) {
                 "prepare" -> journal.prepare()
                 "sample" -> journal.prepareSample()
+                "race", "delete", "restore", "local", "remote" -> journal.prepareTrial(action)
                 "send" -> {
                     check(journal.cursor() != null || journal.pending() != null)
                     val stamp = try { exchange(HomeTransport().exchangeFor(access), journal) }

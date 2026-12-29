@@ -37,6 +37,7 @@ interface QueueDao {
     @Query("DELETE FROM category_plans WHERE weeklyPlanId=:id") suspend fun clearGroups(id: Int)
     @Query("DELETE FROM weekly_plan_entries WHERE weeklyPlanId=:id") suspend fun clearDays(id: Int)
     @Query("DELETE FROM habit_pauses WHERE id=:id") suspend fun dropPeriod(id: Int)
+    @Query("DELETE FROM habit_entries WHERE id=:id") suspend fun dropDay(id: Int)
     @Query("SELECT * FROM habit_entries WHERE id=1") suspend fun liveDay(): HabitEntryEntity?
     @Query("SELECT * FROM weekly_plan_entries WHERE weeklyPlanId=1") suspend fun snapshots(): List<WeeklyPlanEntryEntity>
     @Query("SELECT * FROM habit_reminders WHERE id=1") suspend fun alarm(): HabitReminderEntity?

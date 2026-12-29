@@ -110,7 +110,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    var manualState by mutableStateOf("")
+    internal var report by mutableStateOf(ManualReport())
         private set
     var lastSync by mutableStateOf<String?>(null)
         private set
@@ -121,26 +121,31 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
         val store = ManualStore(getApplication(), saved)
         try {
             val result = withContext(Dispatchers.IO) { store.run(action) }
-            manualState = result
-            ready = result.isNotEmpty()
+            report = result
+            ready = result.text.isNotEmpty()
         } finally {
             lastSync = store.last
         }
     }
 
-    fun manual(send: Boolean, sample: Boolean = false) {
+    fun manual(send: Boolean, sample: Boolean = false, trial: String? = null) {
         val saved = access ?: return
         runCheck {
             status = if (send) "Обмен…" else "Подготовка…"
             detail = "Только отдельная тестовая база."
             try {
-                refreshManual(saved, if (send) "send" else if (sample) "sample" else "prepare")
+                refreshManual(saved, trial ?: if (send) "send" else if (sample) "sample" else "prepare")
             } catch (e: Stopped) {
                 refreshManual(saved, "read")
+                if (report.blocked) {
+                    status = "Нужно выбрать вариант"
+                    detail = "Оба значения сохранены. Выберите вариант в разделе «Ручной обмен»."
+                    return@runCheck
+                }
                 throw e
             }
-            status = if (send) "Обмен завершён" else if (sample) "Тест недели подготовлен" else "Операция в очереди"
-            detail = if (send) "ПК подтвердил получение." else "Проверьте очередь перед отправкой."
+            status = if (trial != null) "Выбор сохранён" else if (send) "Обмен завершён" else if (sample) "Тест недели подготовлен" else "Операция в очереди"
+            detail = if (send) "ПК подтвердил получение." else "Нажмите «Синхронизировать», чтобы завершить обмен."
         }
     }
 
@@ -173,7 +178,7 @@ class SyncViewModel(app: Application) : AndroidViewModel(app) {
             access = registered
             address = registered.endpoint.origin
             ready = false
-            manualState = ""
+            report = ManualReport()
             refreshManual(registered, "read")
             probe(registered)
         }
@@ -251,20 +256,25 @@ private fun SyncScreen(onBack: () -> Unit) {
                         var confirm by remember { mutableStateOf(false) }
                         HorizontalDivider()
                         Text("Ручной обмен", style = MaterialTheme.typography.titleLarge)
-                        Text(model.manualState.ifEmpty { "Создайте тестовую привычку в отдельной базе." })
+                        Text(model.report.text.ifEmpty { "Создайте тестовую привычку в отдельной базе." })
                         OutlinedButton(onClick = { model.manual(false) }, enabled = !model.busy) {
                             Text(if (model.ready) "Подготовить правку" else "Создать тестовую привычку")
                         }
                         OutlinedButton(onClick = { model.manual(false, sample = true) }, enabled = !model.busy) {
                             Text("Подготовить тест недели")
                         }
-                        Button(onClick = { confirm = true }, enabled = !model.busy && model.ready) {
+                        model.report.actions.forEach { (action, label) ->
+                            OutlinedButton(onClick = { model.manual(false, trial = action) }, enabled = !model.busy) {
+                                Text(label)
+                            }
+                        }
+                        Button(onClick = { confirm = true }, enabled = !model.busy && model.ready && !model.report.blocked) {
                             Text("Синхронизировать")
                         }
                         if (confirm) AlertDialog(
                             onDismissRequest = { confirm = false },
                             title = { Text("Обмен с тестовым сервером?") },
-                            text = { Text("ПК — ${model.address}\n\nПодтвердите, что выбран тестовый профиль. Приложение прочитает журнал, отправит очередь тестовых данных (включая пороги 45/75/100, если подготовлена неделя) и подтвердит обмен. Записи личного дневника не передаются.") },
+                            text = { Text("ПК — ${model.address}\n${model.report.warning}\n\nПодтвердите, что выбран тестовый профиль. Приложение прочитает журнал, отправит очередь тестовых данных (включая пороги 45/75/100, если подготовлена неделя) и подтвердит обмен. Записи личного дневника не передаются.") },
                             confirmButton = { TextButton(onClick = { confirm = false; model.manual(true) }) { Text("Подтверждаю") } },
                             dismissButton = { TextButton(onClick = { confirm = false }) { Text("Отмена") } }
                         )

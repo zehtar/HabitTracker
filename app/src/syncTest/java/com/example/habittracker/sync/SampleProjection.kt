@@ -36,7 +36,12 @@ internal class SampleProjection(private val dao: QueueDao, private val sample: S
     suspend fun apply(change: Change, link: Link) {
         val id = link.localId
         if (change.deleted) {
-            if (link.remote != history) stop(Failure.CONFLICT)
+            val day = change.payload
+            if (day is Day) {
+                guard(link.remote == sample.day && day.habitId.toString() == sample.habit &&
+                    day.date.toString() == sample.card.createdDate)
+                dao.dropDay(id)
+            } else if (link.remote != history) stop(Failure.CONFLICT)
             return
         }
         when (val data = change.payload) {
