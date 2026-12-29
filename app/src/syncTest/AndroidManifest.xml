@@ -1,13 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
-    <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.CAMERA" />
-    <uses-feature android:name="android.hardware.camera" android:required="false" tools:replace="android:required" />
-    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
-    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
-    <application android:allowBackup="false" android:usesCleartextTraffic="false"
-        tools:replace="android:allowBackup">
+    <application android:allowBackup="false" tools:replace="android:allowBackup">
         <activity android:name="com.example.habittracker.sync.SyncActivity" android:exported="false" />
-        <activity android:name="com.journeyapps.barcodescanner.CaptureActivity" tools:node="remove" />
     </application>
 </manifest>

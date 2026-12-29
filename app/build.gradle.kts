@@ -46,8 +46,8 @@ android {
 }
 
 dependencies {
-    add("syncTestImplementation", "com.journeyapps:zxing-android-embedded:4.3.0")
-    add("syncTestImplementation", "com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.foundation.layout)

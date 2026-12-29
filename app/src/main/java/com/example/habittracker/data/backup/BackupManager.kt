@@ -139,6 +139,10 @@ object BackupManager {
     private suspend fun clearTables(database: HabitDatabase) {
         // Replacement starts a different history even if local integer IDs match.
         database.syncMetadata().apply {
+            check(checkpoint()?.stage !in listOf("sending", "received")) {
+                "Сначала завершите перенос на ПК"
+            }
+            forgetCheckpoint()
             forgetOrigin()
             forgetLinks()
             forgetChanges()

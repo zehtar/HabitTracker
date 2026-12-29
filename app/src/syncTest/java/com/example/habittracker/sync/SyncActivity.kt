@@ -260,7 +260,7 @@ private fun SyncScreen(onBack: () -> Unit) {
             Spacer(Modifier.height(16.dp))
             if (scanning) {
                 Text("Наведите камеру на QR в панели Tailap OS. Изображение остаётся на телефоне.")
-                Scanner(onCode = { scanning = false; model.scanned(it) }, onError = {
+                DiaryScanner(onCode = { scanning = false; model.scanned(it) }, onError = {
                     scanning = false
                     model.scanError("Не удалось открыть камеру. Проверьте разрешение и закройте другие приложения камеры.")
                 })
@@ -395,39 +395,5 @@ private fun SyncScreen(onBack: () -> Unit) {
             confirmButton = { TextButton(onClick = model::confirmPair) { Text("Подключиться") } },
             dismissButton = { TextButton(onClick = model::cancelPair) { Text("Отмена") } }
         )
-    }
-}
-
-@Composable
-private fun Scanner(onCode: (String) -> Unit, onError: () -> Unit) {
-    val context = LocalContext.current
-    val owner = LocalLifecycleOwner.current
-    val scanner = remember(context) { BarcodeView(context) }
-    AndroidView(factory = { scanner }, modifier = Modifier.fillMaxSize().padding(vertical = 16.dp))
-    DisposableEffect(scanner, owner) {
-        var active = true
-        scanner.decoderFactory = DefaultDecoderFactory(listOf(BarcodeFormat.QR_CODE))
-        scanner.addStateListener(object : CameraPreview.StateListener {
-            override fun previewSized() {}
-            override fun previewStarted() {}
-            override fun previewStopped() {}
-            override fun cameraClosed() {}
-            override fun cameraError(error: Exception) { if (active) onError() }
-        })
-        scanner.decodeSingle { result -> if (active) onCode(result.text) }
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_RESUME -> try { scanner.resume() } catch (_: Exception) { onError() }
-                Lifecycle.Event.ON_PAUSE -> scanner.pause()
-                else -> Unit
-            }
-        }
-        owner.lifecycle.addObserver(observer)
-        onDispose {
-            active = false
-            owner.lifecycle.removeObserver(observer)
-            scanner.stopDecoding()
-            scanner.pause()
-        }
     }
 }

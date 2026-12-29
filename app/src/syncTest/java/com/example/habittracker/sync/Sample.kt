@@ -5,29 +5,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
-internal const val THRESHOLDS = "47db4888-e94a-4473-8dbd-969dedaf1581"
-internal const val ROOT = "/api/v1/habit-tracker/sync"
-
-internal fun Pending.validatePath() {
-    val id = remote.uuid()
-    val expected = when (kind) {
-        "Habit" -> "$ROOT/habits/$id"
-        "Thresholds" -> "$ROOT/thresholds".also { require(remote == THRESHOLDS) }
-        "WeeklyPlan" -> "$ROOT/weeks/$id"
-        "DailyEntry", "Reminder" -> {
-            val parent = path.removePrefix("$ROOT/habits/").substringBefore('/').uuid()
-            if (kind == "Reminder") "$ROOT/habits/$parent/reminders/$id"
-            else {
-                val date = java.time.LocalDate.parse(path.substringAfterLast('/'))
-                require(JSONObject(body).getString("id") == remote)
-                "$ROOT/habits/$parent/days/$date"
-            }
-        }
-        else -> stop(Failure.FORMAT)
-    }
-    require(path == expected)
-}
-
 // Repeatable identities per test registration. Dates mirror the completed week in contract v1.
 internal class Sample(val state: History) {
     private fun key(label: String) = UUID.nameUUIDFromBytes((state.history + ":" + label).toByteArray()).toString()

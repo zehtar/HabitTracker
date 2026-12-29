@@ -148,7 +148,16 @@ fun SettingsScreen(
                 }
             }
         )
-        if (context.packageName == "com.example.habittracker.synctest") {
+        if (context.packageName != "com.example.habittracker.synctest") {
+            SettingsItem(
+                title = "Синхронизация с ПК",
+                subtitle = "Привязка по QR и первичный перенос в пустой профиль",
+                onClick = {
+                    context.startActivity(android.content.Intent(context,
+                        com.example.habittracker.sync.DiarySyncActivity::class.java))
+                }
+            )
+        } else {
             SettingsItem(
                 title = "Синхронизация",
                 subtitle = "Тест подключения к Tailap OS",

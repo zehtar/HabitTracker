@@ -5,10 +5,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
-internal interface BootstrapApi : Exchange {
-    fun post(cursor: String, frozen: Frozen, commit: Boolean): JSONObject
-}
-
 internal data class BootstrapView(val stage: String = "new", val text: String = "")
 
 // One isolated source, one writer and one atomic checkpoint for the synthetic diary, links,

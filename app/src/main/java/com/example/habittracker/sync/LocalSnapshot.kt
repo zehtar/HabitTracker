@@ -12,7 +12,7 @@ import java.util.UUID
 
 internal data class LocalSnapshot(val body: String, val source: String, val boundary: Long)
 
-internal suspend fun localSnapshot(context: Context, db: HabitDatabase): LocalSnapshot =
+internal suspend fun localSnapshot(context: Context, db: HabitDatabase, operation: UUID = UUID.randomUUID()): LocalSnapshot =
     db.withTransaction {
         val dao = db.syncMetadata()
         val source = dao.origin()?.source ?: UUID.randomUUID().toString()
@@ -21,7 +21,7 @@ internal suspend fun localSnapshot(context: Context, db: HabitDatabase): LocalSn
         val links = JSONObject()
         val existing = dao.links().associateBy { "$source:${it.kind}:${it.localId}" }
         existing.forEach { (key, value) -> links.put(key, value.remote) }
-        val body = buildSnapshot(UUID.fromString(source), UUID.randomUUID(), links, diary, thresholds)
+        val body = buildSnapshot(UUID.fromString(source), operation, links, diary, thresholds)
         val fresh = links.keys().asSequence().filterNot { it in existing }.map { key ->
             val (_, table, id) = key.split(':')
             SyncIdentity(table, id.toInt(), links.getString(key))

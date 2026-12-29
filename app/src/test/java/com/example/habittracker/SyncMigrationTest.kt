@@ -1,6 +1,7 @@
 package com.example.habittracker
 
 import com.example.habittracker.data.database.captureSql
+import com.example.habittracker.data.database.checkpointSql
 import com.example.habittracker.data.database.metadataSql
 import com.example.habittracker.sync.tables
 import org.json.JSONObject
@@ -23,10 +24,13 @@ class SyncMigrationTest {
         assertEquals(old.keys, tables.values.toSet())
         old.forEach { (name, definition) -> assertEquals(definition, current[name]) }
         assertEquals(setOf("sync_dirty", "sync_origin", "sync_identity"), current.keys - old.keys)
+        val latest = schema(14)
+        current.forEach { (name, definition) -> assertEquals(definition, latest[name]) }
+        assertEquals(setOf("sync_checkpoint"), latest.keys - current.keys)
         assertEquals(27, captureSql.distinct().size)
         File("build/bootstrap-check/migration.sql").apply {
             parentFile.mkdirs()
-            writeText((metadataSql + captureSql).joinToString(";\n", postfix = ";"))
+            writeText((metadataSql + captureSql + checkpointSql).joinToString(";\n", postfix = ";"))
         }
     }
 }

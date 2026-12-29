@@ -8,12 +8,6 @@ import org.json.JSONObject
 import java.time.OffsetDateTime
 import java.util.UUID
 
-internal interface Exchange {
-    fun page(cursor: String?): String
-    fun put(cursor: String, op: Pending)
-    fun acknowledge(cursor: String): OffsetDateTime
-}
-
 internal interface Journal {
     suspend fun cursor(): String?
     suspend fun accept(previous: String?, page: Page, raw: String)

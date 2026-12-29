@@ -20,6 +20,11 @@ data class DirtyKey(@PrimaryKey(autoGenerate = true) val position: Long = 0,
 
 @Dao
 interface SyncMetadataDao {
+    @Query("SELECT * FROM sync_checkpoint WHERE id=1") suspend fun checkpoint(): SyncCheckpoint?
+    @Upsert suspend fun checkpoint(value: SyncCheckpoint)
+    @Query("DELETE FROM sync_checkpoint") suspend fun forgetCheckpoint()
+    @Query("DELETE FROM sync_dirty WHERE position<=:boundary") suspend fun closeThrough(boundary: Long)
+    @Query("SELECT COUNT(*) FROM sync_dirty") suspend fun outstanding(): Int
     @Query("SELECT * FROM sync_origin WHERE id=1") suspend fun origin(): SyncOrigin?
     @Upsert suspend fun save(origin: SyncOrigin)
     @Query("SELECT * FROM sync_identity") suspend fun links(): List<SyncIdentity>
@@ -62,5 +67,22 @@ val MIGRATION_12_13 = object : Migration(12, 13) {
 internal val syncCreation = object : RoomDatabase.Callback() {
     override fun onCreate(db: SupportSQLiteDatabase) {
         captureSql.forEach { db.execSQL(it) }
+    }
+}
+
+@Entity(tableName = "sync_checkpoint")
+data class SyncCheckpoint(@PrimaryKey val id: Int = 1, val source: String, val device: String,
+    val pin: String, val operation: String, val stage: String, val digest: String,
+    val cursor: String, val boundary: Long, val checkedAt: Long, val summary: String,
+    val receipt: String? = null)
+
+internal const val checkpointSql = """CREATE TABLE sync_checkpoint (id INTEGER NOT NULL PRIMARY KEY, source TEXT NOT NULL,
+            device TEXT NOT NULL, pin TEXT NOT NULL, operation TEXT NOT NULL, stage TEXT NOT NULL,
+            digest TEXT NOT NULL, cursor TEXT NOT NULL, boundary INTEGER NOT NULL, checkedAt INTEGER NOT NULL,
+            summary TEXT NOT NULL, receipt TEXT)"""
+
+val MIGRATION_13_14 = object : Migration(13, 14) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(checkpointSql)
     }
 }

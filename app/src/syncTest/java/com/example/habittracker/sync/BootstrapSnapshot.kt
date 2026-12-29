@@ -24,28 +24,3 @@ internal fun artificialDiary(minutes: Int) = BackupManager.BackupData(
         CategoryPlanHabitEntity(2, 1, 99, "Удалённая", "TIME")),
     listOf(WeeklyPlanEntryEntity(1, 1, 1, "2026-03-02", "TIME", true, 90, 0),
         WeeklyPlanEntryEntity(2, 1, 99, "2026-03-02", "TIME", true, 10, 0)))
-
-
-
-internal class Frozen(val text: String) {
-    val bytes = text.toByteArray(Charsets.UTF_8)
-    init { if (bytes.size > 16 * 1024 * 1024) stop(Failure.SIZE) }
-    val sha = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
-    private val request = JSONObject(text)
-    val id = request.getString("importId").uuid().toString()
-    val data = request.getJSONObject("data")
-    val historical = request.getJSONArray("historicalHabitIds").length()
-    fun verify(reply: JSONObject, commit: Boolean) {
-        val counts = reply.getJSONObject("counts")
-        if (reply.getString("importId") != id || reply.getString("sha256") != sha ||
-            tables.values.any { counts.getInt(it) != data.getJSONArray(it).length() } ||
-            counts.getInt("weeklyPlanThresholds") != 1) stop(Failure.FORMAT)
-        if (commit) {
-            val events = listOf("habits", "habit_entries", "habit_reminders", "weekly_plans")
-                .sumOf { data.getJSONArray(it).length().toLong() } + 1
-            if (reply.getLong("version") != 1L || reply.getLong("lastSequence") != events ||
-                reply.getString("nextCursor").isBlank()) stop(Failure.FORMAT)
-        } else if (!reply.getBoolean("ready") || reply.getInt("historicalHabits") != historical ||
-            (reply.optJSONArray("warnings")?.length() ?: 0) > 0) stop(Failure.FORMAT)
-    }
-}

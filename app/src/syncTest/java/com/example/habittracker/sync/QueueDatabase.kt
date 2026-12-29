@@ -13,11 +13,6 @@ data class History(@PrimaryKey val history: String, val device: String, val curs
 data class Link(val history: String, val kind: String, val localId: Int, val remote: String,
     val version: Long, val deleted: Boolean)
 
-@Entity(tableName = "sync_queue", indices = [Index(value = ["operation"], unique = true)])
-data class Pending(@PrimaryKey(autoGenerate = true) val position: Long = 0,
-    val history: String, val device: String, val kind: String, val remote: String,
-    val operation: String, val baseVersion: Long, val path: String, val body: String)
-
 @Entity(tableName = "sync_conflicts")
 data class Conflict(@PrimaryKey val operation: String, val history: String,
     val localBody: String, val serverBody: String, val serverVersion: Long)
