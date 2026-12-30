@@ -6,6 +6,14 @@ HabitTracker is a personal habit tracker for Android 9 and later. Plan your week
 
 **Installation.** Download the APK from the release page and open it on your phone. This guide describes the `master` branch. The published APK may not include every change yet.
 
+## Optional PC sync
+
+[Server source](https://github.com/zehtar/TailapOS.Server) · [Protocol](https://github.com/zehtar/TailapOS.Server/blob/main/docs/contract-v1/Android.md) · [Test build](app/src/syncTest/README.md)
+
+The diary stays in Room on Android. PC sync requires access to the separate server repository and a configured home server. Export a backup first. Open the [local dashboard](http://127.0.0.1:5187/) on the PC, sign in with the console code and generate a sync QR. Scan it under Settings → PC sync. Checking connectivity does not import history.
+
+Review and confirm the initial transfer on the phone only for an empty server profile. For subsequent sessions, sync changes manually. Offline edits stay queued. Retries reuse operation IDs. A version conflict may pause the exchange. Keep both copies until the conflict is resolved. Server analytics reflect the latest successful exchange. Approved weekly reports retain their original results.
+
 ## Daily tracking
 
 Choose a tracking type when creating a habit. For example, check off a daily walk, log minutes of music practice, or count pages read. The type stays fixed so editing a habit preserves the meaning of past entries.
